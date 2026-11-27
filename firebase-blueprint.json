@@ -1,0 +1,85 @@
+{
+  "entities": {
+    "Restaurant": {
+      "title": "Restaurant",
+      "description": "A food provider or kitchen in Narsingdi registered on Foodio",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "slug": { "type": "string", "maxLength": 150 },
+        "image": { "type": "string", "maxLength": 2000 },
+        "logo": { "type": "string", "maxLength": 2000 },
+        "area": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "openingHours": { "type": "string", "maxLength": 100 },
+        "deliveryTime": { "type": "string", "maxLength": 50 },
+        "deliveryTimeMinutes": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "minimumOrder": { "type": "number" },
+        "isOpen": { "type": "boolean" },
+        "status": { "type": "string", "maxLength": 30 },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "about": { "type": "string", "maxLength": 1000 },
+        "ownerName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 150 },
+        "commissionRate": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["id", "name", "area", "address", "phone"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order placed on Foodio",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 64 },
+        "customerName": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "area": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 300 },
+        "instructions": { "type": "string", "maxLength": 500 },
+        "restaurantId": { "type": "string", "maxLength": 128 },
+        "restaurantName": { "type": "string", "maxLength": 150 },
+        "subtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "discount": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 50 },
+        "paymentStatus": { "type": "string", "maxLength": 50 },
+        "status": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["id", "customerName", "phone", "restaurantId", "total", "status"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Global settings and service configuration for Foodio",
+      "type": "object",
+      "properties": {
+        "platformName": { "type": "string", "maxLength": 100 },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["platformName"]
+    }
+  },
+  "firestore": {
+    "/restaurants/{restaurantId}": {
+      "schema": "Restaurant",
+      "description": "Collection of partner restaurants and menus displayed across Foodio"
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Customer food orders submitted through the checkout portal"
+    },
+    "/settings/{settingsId}": {
+      "schema": "PlatformSettings",
+      "description": "Platform global runtime configurations"
+    }
+  }
+}

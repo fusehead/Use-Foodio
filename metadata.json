@@ -1,0 +1,6 @@
+{
+  "name": "Foodio — Your Food. Your Way.",
+  "description": "Discover restaurants, order your favorite food, and get it delivered to your doorstep with Foodio. Delivering across Bangladesh. A product of MABC Technologies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

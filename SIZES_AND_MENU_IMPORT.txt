@@ -1,0 +1,117 @@
+FOODIO: DISH SIZES / PORTIONS (8" 10" 12", Small/Large, Half/Full ...)
+
+Copy the src/ folder over your project (same paths), then build + upload as usual.
+This package ALSO contains the earlier CSV-import changes (menuCsv.ts, ImportMenuCsvModal.tsx,
+restaurantStorage.ts, AdminContext.tsx, AdminRestaurantDetailPage.tsx), so you do not need the old zip again.
+
+NEW  src/utils/menuSizes.ts
+EDIT types/index.ts, context/CartContext.tsx, components/food/MenuItemCard.tsx,
+     components/food/FoodQuickViewModal.tsx, components/admin/AddMenuItemModal.tsx,
+     components/admin/ImportMenuCsvModal.tsx, utils/menuCsv.ts, services/restaurantStorage.ts,
+     context/AdminContext.tsx, pages/admin/AdminRestaurantDetailPage.tsx
+
+HOW IT WORKS
+- Admin > restaurant > Add Dish: tick "This dish has multiple sizes / portions", add size + price rows.
+- Customer menu shows "From ৳330 · 4 sizes"; Add opens the dish where a size is chosen. Each size is its own cart line.
+- CSV import: rows like  BBQ Pizza (8")  BBQ Pizza (10")  BBQ Pizza (12")  merge into ONE dish with sizes.
+  Or use the new "sizes" column:  8"=330|10"=380|12"=470
+- Already imported the old way (one dish per size)? Admin > restaurant > "Group sizes" merges them in one click.
+
+----- v5: RESTAURANT OPEN / CLOSE SYNC -----
+Partner portal Open / Temporarily closed (30 min, 1 hour, 2 hours) / Closed now updates the shared restaurant record
+(Firestore), so the customer site changes live:
+- "Open Now" / "Closed" badge on cards and the restaurant page flips without a reload
+- Closed restaurant: Add buttons show "Closed", quick view and checkout are blocked, with a message
+- A temporary pause ends by itself (customer site shows Open again after the time is up)
+- Partner portal shows the real state when it loads (admin can change it too)
+Changed: types/index.ts, services/restaurantStorage.ts, context/PartnerContext.tsx, pages/RestaurantDetailPage.tsx,
+pages/CheckoutPage.tsx, components/food/MenuItemCard.tsx, components/food/FoodQuickViewModal.tsx
+No Firestore rules change needed.
+
+----- v6: "NEAR ME" ON THE HOME PAGE -----
+src/components/RestaurantPreview.tsx: orange "Near me" button next to the area chips (same feature as the Restaurants page).
+ON: browser location -> restaurants within 3 / 5 / 10 / 20 km, nearest first, distance shown on every card. Tap an area chip or the button again to switch it off.
+
+----- v8: REDESIGNED "FOOD DELIVERY ACROSS BANGLADESH" SECTION -----
+src/components/CoverageSection.tsx (light design, replaces the dark box)
+- 3 number cards: divisions, districts, restaurants live
+- Divisions on the left (swipe row on mobile) with restaurant count per division
+- District cards show restaurant count (live) or "Coming soon"; districts with restaurants come first
+- Search box across all 64 districts (English or Bangla)
+- "Browse all Bangladesh" and "Open a restaurant here" buttons
+
+----- v9: REDESIGNED "EVERYTHING YOU NEED, RIGHT IN YOUR POCKET" APP SECTION -----
+src/components/AppPromotion.tsx: phone mockup (home, offer banner, live delivery tracker, tab bar) with floating
+"Rider on the way" and "Free delivery" cards, feature cards, Google Play / App Store buttons + Scan QR.
+All buttons still open the same download popup as before.
+
+----- v10: HOME PAGE SEARCH + LOCATION DROPDOWN -----
+components/RestaurantPreview.tsx: area chips replaced by the same Location dropdown (all 64 districts, searchable) used on the Restaurants page.
+  Search now also matches dish names / categories, has a Search button, and Enter opens the full search page (restaurants + dishes).
+components/restaurants/LocationSelector.tsx: new "All Bangladesh" row at the top of the dropdown.
+context/LocationContext.tsx: "All Bangladesh" choice is remembered after reload.
+
+----- v11: LOCATION DROPDOWN IN THE TOP NAVBAR -----
+components/Navbar.tsx: the location pill next to the logo (desktop) and in the mobile menu is now the same searchable district dropdown (with "All Bangladesh").
+components/restaurants/LocationSelector.tsx: compact one-line style for the navbar.
+
+----- v12: LOGIN / SIGN UP REQUIRED TO CHECK OUT -----
+components/auth/RequireLogin.tsx (new) wraps the /checkout route in App.tsx: not logged in -> sent to Login with a notice.
+After login or sign up (also Google) the customer lands straight on /checkout; the cart is kept (saved in the browser).
+Cart drawer button says "Log in to Checkout" when logged out. Login <-> Create account links keep the checkout redirect.
+Changed: App.tsx, pages/auth/LoginPage.tsx, pages/auth/RegisterPage.tsx, components/cart/CartDrawer.tsx
+
+----- v13: RIDER FLEET: CREATED RIDERS NOW SHOW UP + LOGIN DETAILS SCREEN -----
+pages/admin/AdminRidersPage.tsx: after "Enroll Rider" the rider is added to the Riders list at once, and a "Rider login created"
+  window shows Login page / Rider ID / Phone / Password with a Copy button. On opening the page, riders that exist in the cloud
+  (Firebase) but are missing from this browser's list are loaded in automatically.
+context/AdminContext.tsx: new addRider() and refreshRidersFromCloud().
+Rider login: Rider ID (e.g. RIDER-123) OR phone number + the password shown in that window.
+
+----- v14: RIDER RATING STARTS AT 0 + CUSTOMER REVIEWS THE RIDER AFTER DELIVERY -----
+New riders start with rating 0 (admin Enroll Rider, approved applications, riders loaded from the cloud, rider portal default).
+After an order is DELIVERED the customer sees a "How was your delivery by <rider>?" card (1-5 stars + optional comment) on
+  the order tracking page and the order details page. One review per order, saved in Firestore `riderReviews/{orderId}`.
+A rider's rating = average of his reviews (live). Shown in: rider app (dashboard / profile / header), admin Riders + rider
+  detail, customer tracking ("New rider" until the first review).
+services/riderReviews.ts (new), components/account/RateRiderCard.tsx (new), context/AuthContext.tsx (saveRiderReview),
+  context/RiderContext.tsx + context/AdminContext.tsx (live rating), services/orderSync.ts (rider id on the order),
+  types, firestore.rules (new riderReviews rules).
+!! You MUST re-publish firestore.rules in Firebase Console (Firestore -> Rules), otherwise the review button shows an error.
+Customer must be logged in to review. Older orders whose rider has no id cannot be reviewed.
+
+----- v14 (part 2): CUSTOMER ACCOUNTS NOW SHOW IN ADMIN -> CUSTOMERS (from Firestore) -----
+Every new customer account (email sign-up or Google) is saved in Firestore `users/{uid}`: name, email, phone, sign-up method,
+  joined date, last login, status, saved addresses (also updated when the customer edits addresses).
+Admin -> Customers / customer detail now reads that collection live (services/customerDirectory.ts, context/AdminContext.tsx).
+  Total orders / spend are matched by the customer's phone number. Suspend / Reactivate is saved to Firestore, and a suspended
+  customer is signed out at login ("account has been suspended").
+Fix: checkout no longer attaches a fake rider ("Rafiqul Islam 4.9") to new orders; tracking says "Finding your rider...".
+firestore.rules changed again (admin may read/list/update `users`) -> re-publish the rules.
+Customers who signed up BEFORE this version appear after their next login (their profile is already in Firestore if sign-up worked).
+
+----- v14 (part 3): PROMO CODES - EVERY CODE CAN BE USED ONCE PER CUSTOMER + ADMIN PROMOS WORK AT CHECKOUT -----
+Before: checkout only knew WELCOME20 / FREEDEL / FEAST100 (hard-coded); promos created in Admin -> Offers never reached customers.
+Now: Admin -> Offers publishes each promo to Firestore `offers/{CODE}`; checkout validates it (active, dates, minimum order,
+  restaurant-specific) and calculates the discount (percentage with max, fixed amount, free delivery).
+ONE USE PER CUSTOMER for ALL codes (also the 3 launch codes): placing an order with a code creates `promoUsage/{uid}_{CODE}`.
+  The Firestore rules allow CREATE only, so a second use is refused by the database (also from another phone). The checkout shows
+  "You have already used this coupon". The Offers table shows the real "used" count.
+Files: services/promos.ts (new), pages/CheckoutPage.tsx, context/AdminContext.tsx, pages/admin/AdminOffersPage.tsx, firestore.rules.
+!! Re-publish firestore.rules. Open Admin once after updating so existing offers get published.
+Not enforced yet: the "usage limit" (total uses of a code) - only per-customer once.
+v14 (part 3b): Today's Offers page hides every launch coupon (WELCOME20, FREEDEL, FEAST100, STUDENT15) the logged-in customer has
+  already used; the list shrinks by one each time. STUDENT15 now also works at checkout (it was listed but rejected before).
+  Checkout placeholder no longer shows a code. Pages: OffersPage.tsx, services/promos.ts, CheckoutPage.tsx.
+
+----- v14 (part 4): ALERT SOUNDS -----
+Restaurant portal/app: loud ding-dong (+ vibration) repeats every 6 s while a customer order is waiting to be accepted;
+  stops when the restaurant accepts or rejects it.
+Rider app: rising chime (+ vibration) repeats every 5 s while a delivery request is waiting (rider online, no active delivery);
+  the restaurant accepting the order is what sends the request. When ANY rider accepts, the request leaves every other rider's
+  list (Firestore) and their sound stops. If two accept at the same moment only the first wins; the other gets "Order already taken".
+Sounds are generated in the app (no mp3 files). On/off switch: Rider Settings / Partner Settings (now saved on the device).
+Phones only allow sound after one tap on the screen: a small orange "Tap to turn on order alert sound" bar appears when needed.
+Files: services/alertSound.ts, components/common/SoundGate.tsx (new), context/PartnerContext.tsx, context/RiderContext.tsx,
+  components/partner/PartnerLayout.tsx, components/rider/RiderLayout.tsx, pages/rider/RiderSettingsPage.tsx, pages/partner/PartnerSettingsPage.tsx.
+Limit: sound plays while the app/page is open. When the app is fully closed or the phone is locked you need push notifications (FCM) - not included yet.

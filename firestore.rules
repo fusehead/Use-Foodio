@@ -1,0 +1,363 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helpers ----------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128;
+    }
+
+    // The ONLY admin account (created in Firebase Console -> Authentication).
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'ahnaf.mahir@usefoodio.com';
+    }
+
+    // A signed-in, ACTIVE staff employee (profile in staff/{uid}, created by the admin - see services/staffAuth.ts).
+    function isActiveStaff() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.status == 'Active';
+    }
+
+    // Active staff whose role may handle money (payouts, commission, earnings).
+    function isFinanceStaff() {
+      return isActiveStaff()
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role in ['Finance Manager', 'Operations Manager'];
+    }
+
+    // Admin or any active staff member (day-to-day operations).
+    function isOps() {
+      return isAdmin() || isActiveStaff();
+    }
+
+    // A signed-in, ACTIVE partner account that belongs to this restaurant (see services/portalAuth.ts).
+    function isActivePartnerFor(restaurantId) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/merchants/$(request.auth.uid))
+        && get(/databases/$(database)/documents/merchants/$(request.auth.uid)).data.restaurantId == restaurantId
+        && get(/databases/$(database)/documents/merchants/$(request.auth.uid)).data.status == 'Active';
+    }
+
+    function isValidRestaurant(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 150
+        && (!('area' in data) || (data.area is string && data.area.size() <= 100))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 50));
+    }
+
+    function isValidOrder(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 150
+        && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 50
+        && data.total is number && data.total >= 0
+        && data.status is string && data.status.size() <= 50;
+    }
+
+    // ---------- Default deny ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Site settings / branding (logo) ----------
+    // Everyone can READ (the logo is shown to all visitors). ONLY the admin can WRITE.
+    match /settings/{settingsId} {
+      allow read: if isValidId(settingsId);
+      allow create, update: if isAdmin()
+        && (settingsId != 'branding'
+            || (request.resource.data.logoUrl is string
+                && request.resource.data.logoUrl.size() < 700000
+                && (request.resource.data.logoUrl == ''
+                    || request.resource.data.logoUrl.matches('^data:image/(png|jpeg|webp);base64,.*'))));
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Restaurants ----------
+    // Anyone can browse. Only the admin can add / delete a restaurant; the admin or that restaurant's
+    // own (active) partner account can update it.
+    match /restaurants/{restaurantId} {
+      allow read: if isValidId(restaurantId);
+      allow create: if isOps() && isValidId(restaurantId) && isValidRestaurant(request.resource.data);
+      allow update: if (isOps() || isActivePartnerFor(restaurantId))
+        && isValidId(restaurantId) && isValidRestaurant(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Commission rates (Foodio's cut per restaurant) ----------
+    // Doc id = restaurant id, { rate: 0-99 }. ONLY the admin can write it (a restaurant must not be able to change
+    // its own commission); the admin and that restaurant's own active partner account can read it. Customers cannot.
+    match /commissionRates/{restaurantId} {
+      allow get: if isValidId(restaurantId) && (isAdmin() || isFinanceStaff() || isActivePartnerFor(restaurantId));
+      allow list: if isAdmin() || isFinanceStaff();
+      allow create, update: if (isAdmin() || isFinanceStaff()) && isValidId(restaurantId)
+        && request.resource.data.rate is number
+        && request.resource.data.rate >= 0 && request.resource.data.rate < 100;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Staff / employee accounts ----------
+    // Created / changed ONLY by the Super Admin. A signed-in employee can read just their own profile.
+    match /staff/{uid} {
+      allow get: if (request.auth != null && request.auth.uid == uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---------- Partner (restaurant) & Rider portal accounts ----------
+    // Created / changed only by the admin. A signed-in partner/rider can read ONLY their own profile.
+    // Passwords are never stored here (Firebase Authentication keeps them hashed).
+    match /merchants/{uid} {
+      allow get: if (request.auth != null && request.auth.uid == uid) || isOps();
+      allow list: if isOps();
+      allow create, update: if isOps();
+      allow delete: if isAdmin();
+    }
+
+    match /riders/{uid} {
+      allow get: if (request.auth != null && request.auth.uid == uid) || isOps();
+      allow list: if isOps();
+      allow create: if isOps();
+      allow delete: if isAdmin();
+      // A rider can change ONLY their own online/lastSeen (live presence shown on the admin dashboard)
+      // and their own profile photo (avatar, a small compressed image).
+      allow update: if isOps()
+        || (request.auth != null && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['online', 'lastSeen', 'avatar'])
+            && (!('avatar' in request.resource.data.diff(resource.data).affectedKeys())
+                || (request.resource.data.avatar is string
+                    && request.resource.data.avatar.size() < 200000
+                    && request.resource.data.avatar.matches('^data:image/(png|jpeg|webp);base64,.*'))));
+    }
+
+    // ---------- Rider identity documents (NID + driving licence photos) ----------
+    // The rider uploads their own documents (NID always; driving licence only for motor-vehicle riders, '' otherwise)
+    // (status can only be "submitted"). Only the admin can mark them
+    // "verified" or "rejected". Only the rider themself and the admin can read them. A rider cannot overwrite
+    // documents the admin already verified.
+    function isValidKycSubmission(data) {
+      return data.keys().hasOnly(['riderId', 'name', 'nidImage', 'licenseImage', 'drivingLicenseNumber', 'status', 'submittedAt'])
+        && data.status == 'submitted'
+        && data.riderId is string && data.riderId.size() > 0 && data.riderId.size() <= 64
+        && data.name is string && data.name.size() <= 150
+        && data.drivingLicenseNumber is string && data.drivingLicenseNumber.size() <= 80
+        && data.submittedAt is number
+        && data.nidImage is string && data.nidImage.size() < 450000
+        && data.nidImage.matches('^data:image/(png|jpeg|webp);base64,.*')
+        && data.licenseImage is string && data.licenseImage.size() < 450000
+        && (data.licenseImage == '' || data.licenseImage.matches('^data:image/(png|jpeg|webp);base64,.*'));
+    }
+
+    match /riderKyc/{uid} {
+      allow get: if (request.auth != null && request.auth.uid == uid) || isOps();
+      allow list: if isOps();
+      allow create: if isOps()
+        || (request.auth != null && request.auth.uid == uid
+            && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+            && isValidKycSubmission(request.resource.data));
+      allow update: if isOps()
+        || (request.auth != null && request.auth.uid == uid
+            && resource.data.status != 'verified'
+            && isValidKycSubmission(request.resource.data));
+      allow delete: if isAdmin();
+    }
+
+    // Login-ID / phone -> internal sign-in e-mail. One lookup at a time; no listing; admin writes only.
+    match /portalLogins/{key} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin() || (isActiveStaff() && !key.matches('staff_.*'));
+      allow delete: if isAdmin() || (isActiveStaff() && !key.matches('staff_.*'));
+    }
+
+    // ---------- Orders ----------
+    // Customers place orders; partner/rider portals read & update status.
+    // Deleting orders is admin-only.
+    // TODO (next phase): partner & rider now sign in with Firebase Auth (merchants/riders collections), so reads/updates
+    // can be restricted to the customer / restaurant / rider involved once order documents carry restaurantId + riderUid.
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId);
+      // Collection queries have no single document id, so list is its own rule (partner / rider / admin portals
+      // query orders by restaurantId, deliveryStatus or the whole collection).
+      allow list: if true;
+      allow create: if isValidId(orderId) && isValidOrder(request.resource.data);
+      allow update: if isValidId(orderId) && isValidOrder(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Order chat (customer <-> assigned rider) ----------
+    // Thread = orders/{orderId}/messages. Only THIS order's customer (orders.customerId == their uid) and THIS
+    // order's assigned rider (riders/{uid}.riderId == orders.riderId, Active) can read or write it. Messages can't
+    // be edited. Sending stops once the order is delivered or cancelled. Admin / staff can read (support).
+    match /orders/{orderId}/messages/{msgId} {
+      function chatOrder() {
+        return get(/databases/$(database)/documents/orders/$(orderId)).data;
+      }
+      function isOrderCustomer() {
+        return request.auth != null && chatOrder().get('customerId', '') == request.auth.uid;
+      }
+      function isOrderRider() {
+        return request.auth != null
+          && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+          && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.status == 'Active'
+          && chatOrder().get('riderId', '') != ''
+          && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.riderId == chatOrder().get('riderId', '');
+      }
+      function validMessage(data) {
+        return data.keys().hasOnly(['senderRole', 'senderUid', 'senderName', 'text', 'createdAt'])
+          && data.senderUid == request.auth.uid
+          && data.senderName is string && data.senderName.size() <= 80
+          && data.text is string && data.text.size() > 0 && data.text.size() <= 500
+          && data.createdAt is number;
+      }
+
+      allow read: if isOps() || isOrderCustomer() || isOrderRider();
+      allow create: if validMessage(request.resource.data)
+        && chatOrder().get('riderId', '') != ''
+        && chatOrder().get('deliveryStatus', 'NONE') != 'DELIVERED'
+        && chatOrder().get('restaurantStatus', 'new') != 'cancelled'
+        && ((isOrderCustomer() && request.resource.data.senderRole == 'customer')
+            || (isOrderRider() && request.resource.data.senderRole == 'rider'));
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Rider reviews (customer -> rider) ----------
+    // One review per order (doc id = order id). Signed-in customers can create it once; nobody can edit it
+    // (admin can delete). A rider's rating is the average of these documents.
+    match /riderReviews/{orderId} {
+      allow read: if isValidId(orderId);
+      allow create: if request.auth != null
+        && isValidId(orderId)
+        && request.resource.data.orderId == orderId
+        && request.resource.data.riderId is string && request.resource.data.riderId.size() > 0
+        && request.resource.data.rating is number
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.comment is string && request.resource.data.comment.size() <= 500;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Rider earnings (one document per delivered order) ----------
+    // Doc id = order id, so an order can only be credited once. The rider creates it for an order that was
+    // really assigned to them (orders/{id}.riderId must equal their rider id) and the pay must add up and stay
+    // within the rate card. Nobody can edit it afterwards; the rider reads only their own, admin reads all.
+    function isValidRiderEarning(data, orderId) {
+      return data.keys().hasOnly(['orderId', 'deliveryId', 'riderUid', 'riderId', 'restaurantName', 'customerArea', 'base', 'distance', 'bonus', 'total', 'date', 'time', 'createdAt'])
+        && data.orderId == orderId
+        && data.riderUid == request.auth.uid
+        && data.riderId is string && data.riderId.size() > 0 && data.riderId.size() <= 64
+        && data.restaurantName is string && data.restaurantName.size() <= 150
+        && data.customerArea is string && data.customerArea.size() <= 100
+        && data.base is number && data.base >= 0 && data.base <= 200
+        && data.distance is number && data.distance >= 0 && data.distance <= 200
+        && data.bonus is number && data.bonus >= 0 && data.bonus <= 200
+        && data.total == data.base + data.distance + data.bonus
+        && data.total <= 300
+        && data.date is string && data.date.size() == 10
+        && data.time is string && data.time.size() <= 20
+        && data.createdAt is number;
+    }
+
+    match /riderEarnings/{orderId} {
+      allow get, list: if isAdmin() || isFinanceStaff()
+        || (request.auth != null && resource.data.riderUid == request.auth.uid);
+      allow create: if request.auth != null
+        && isValidId(orderId)
+        && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+        && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.riderId == request.resource.data.riderId
+        && exists(/databases/$(database)/documents/orders/$(orderId))
+        && get(/databases/$(database)/documents/orders/$(orderId)).data.riderId == request.resource.data.riderId
+        && isValidRiderEarning(request.resource.data, orderId);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Payout requests (riders AND restaurants) ----------
+    // The owner can only CREATE a "pending" request for their own account (rider: riders/{uid}.riderId,
+    // restaurant: merchants/{uid}.restaurantId, which must be Active). They can read only their own requests.
+    // Only the admin can change a request (mark it paid / rejected, add the reference) or delete it.
+    function ownsPayoutEntity(data) {
+      return (data.entityType == 'rider'
+          && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+          && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.riderId == data.entityId)
+        || (data.entityType == 'restaurant'
+          && exists(/databases/$(database)/documents/merchants/$(request.auth.uid))
+          && get(/databases/$(database)/documents/merchants/$(request.auth.uid)).data.restaurantId == data.entityId
+          && get(/databases/$(database)/documents/merchants/$(request.auth.uid)).data.status == 'Active');
+    }
+
+    function isValidPayoutRequest(data) {
+      return data.keys().hasOnly(['entityType', 'ownerUid', 'entityId', 'entityName', 'amount', 'channel', 'accountHolderName', 'contactPhone', 'note', 'mfsProvider', 'walletKind', 'walletNumber', 'bankName', 'branchName', 'accountNumber', 'routingNumber', 'status', 'createdAt'])
+        && data.entityType in ['rider', 'restaurant']
+        && data.ownerUid == request.auth.uid
+        && data.entityId is string && data.entityId.size() > 0 && data.entityId.size() <= 128
+        && data.entityName is string && data.entityName.size() <= 150
+        && data.amount is int && data.amount >= 100 && data.amount <= 1000000
+        && data.accountHolderName is string && data.accountHolderName.size() > 0 && data.accountHolderName.size() <= 120
+        && data.contactPhone.matches('^01[3-9][0-9]{8}$')
+        && data.get('note', '') is string && data.get('note', '').size() <= 300
+        && data.status == 'pending'
+        && data.createdAt is number
+        && ((data.channel == 'mfs'
+              && data.mfsProvider in ['bkash', 'nagad', 'rocket', 'upay']
+              && data.walletKind in ['personal', 'agent', 'merchant']
+              && data.walletNumber.matches('^01[3-9][0-9]{8}$')
+              && !('bankName' in data) && !('accountNumber' in data))
+          || (data.channel == 'bank'
+              && data.bankName is string && data.bankName.size() > 0 && data.bankName.size() <= 100
+              && data.branchName is string && data.branchName.size() > 0 && data.branchName.size() <= 100
+              && data.accountNumber.matches('^[0-9A-Za-z-]{6,30}$')
+              && data.get('routingNumber', '000000000').matches('^[0-9]{9}$')
+              && !('walletNumber' in data)));
+    }
+
+    match /payoutRequests/{payoutId} {
+      allow get, list: if isAdmin() || isFinanceStaff()
+        || (request.auth != null && resource.data.ownerUid == request.auth.uid);
+      allow create: if request.auth != null
+        && ownsPayoutEntity(request.resource.data)
+        && isValidPayoutRequest(request.resource.data);
+      allow update: if isAdmin() || isFinanceStaff();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Promo codes ----------
+    // Offers are created in the admin panel. Anyone can look a code up (one at a time); only the admin lists / writes.
+    match /offers/{code} {
+      allow get: if isValidId(code);
+      allow list: if isOps();
+      allow create, update: if isOps();
+      allow delete: if isAdmin();
+    }
+
+    // One use of each promo code per customer: doc id = <uid>_<CODE>, CREATE only. A second create (update) is denied,
+    // so a customer can never use the same code twice. The admin can list them (usage counts) and delete one.
+    match /promoUsage/{usageId} {
+      allow get: if request.auth != null && usageId.matches(request.auth.uid + '_.*');
+      allow list: if isOps();
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.code is string
+        && usageId == request.auth.uid + '_' + request.resource.data.code;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Customer profiles ----------
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+      // Admin can list/read every customer and change the account status (suspend / re-activate)
+      allow read: if isOps();
+      allow update: if isOps();
+    }
+
+    // Phone -> email index (login by phone). One lookup at a time; no listing.
+    match /phones/{phone} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+  }
+}
