@@ -3,7 +3,7 @@ import { ALL_BANGLADESH, BD_DISTRICTS, districtOf } from '../data/bangladeshLoca
 import { getCurrentPosition, LatLng } from '../services/nearby';
 import { reverseGeocodeBariKoi } from '../services/barikoiService';
 
-const DEFAULT_LOCATION = 'Dhaka';
+const DEFAULT_LOCATION = ALL_BANGLADESH;
 
 /** Every district of Bangladesh (no "All Bangladesh" option). */
 export const BD_LOCATIONS: string[] = [...BD_DISTRICTS];
