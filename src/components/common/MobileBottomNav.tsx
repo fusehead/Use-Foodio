@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { Home, Compass, Tag, ShoppingBag, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
+import { IS_APP } from '../../appMode';
 
 export const MobileBottomNav: React.FC = () => {
   const { isLoggedIn } = useAuth();
@@ -50,7 +51,8 @@ export const MobileBottomNav: React.FC = () => {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-neutral-200/80 px-2 py-1.5 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] lg:hidden"
+      className={`fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-neutral-200/80 px-2 pt-1.5 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] ${IS_APP ? 'rounded-t-3xl' : 'lg:hidden'}`}
+      style={{ paddingBottom: 'calc(var(--sab) + 6px)' }}
       aria-label="Mobile Navigation"
     >
       <div className="grid grid-cols-5 items-center max-w-md mx-auto">
@@ -65,9 +67,9 @@ export const MobileBottomNav: React.FC = () => {
             <NavLink
               key={item.label}
               to={item.to}
-              className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-colors relative ${
+              className={`flex flex-col items-center justify-center py-1 px-1 rounded-2xl transition-colors relative ${
                 isActive
-                  ? 'text-[#FF3B14] font-bold'
+                  ? 'text-[#FF3B14] font-bold bg-orange-50'
                   : 'text-neutral-500 hover:text-neutral-800 font-medium'
               }`}
             >
@@ -80,9 +82,6 @@ export const MobileBottomNav: React.FC = () => {
                 )}
               </div>
               <span className="text-[10px] mt-0.5 tracking-tight">{item.label}</span>
-              {isActive && (
-                <span className="w-1 h-1 rounded-full bg-[#FF3B14] mt-0.5" />
-              )}
             </NavLink>
           );
         })}

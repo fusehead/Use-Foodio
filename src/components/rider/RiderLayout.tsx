@@ -325,7 +325,7 @@ export const RiderLayout: React.FC<RiderLayoutProps> = ({ children }) => {
       </div>
 
       {/* ================= MOBILE BOTTOM NAVIGATION (SECTION 41) ================= */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-neutral-200 px-2 py-2 flex items-center justify-around shadow-xl">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-neutral-200 px-2 pt-2 rounded-t-3xl flex items-center justify-around shadow-xl" style={{ paddingBottom: 'calc(var(--sab) + 8px)' }}>
         {mobileBottomItems.map(item => {
           const isActive = location.pathname === item.path;
           return (

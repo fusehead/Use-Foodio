@@ -39,13 +39,18 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Apply Foodio app icon and splash
+        run: |
+          RES=android/app/src/main/res
+          cp -r android-res/mipmap-* $RES/
+          find $RES -name splash.png -exec cp android-res/splash.png {} \;
+
       - name: Add Android permissions (location, notifications)
         run: |
           M=android/app/src/main/AndroidManifest.xml
           for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS VIBRATE; do
-            grep -q "android.permission.$P" $M || sed -i "s#<uses-permission android:name=\"android.permission.INTERNET\" />#&\n    <uses-permission android:name=\"android.permission.$P\" />#" $M
+            grep -q "android.permission.$P" $M || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" $M
           done
-          grep uses-permission $M
 
       - name: Build debug APK
         working-directory: android

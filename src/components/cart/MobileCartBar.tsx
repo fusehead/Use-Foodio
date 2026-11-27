@@ -11,7 +11,7 @@ export const MobileCartBar: React.FC = () => {
   if (itemCount === 0 || location.pathname === '/checkout') return null;
 
   return (
-    <div className="fixed bottom-16 sm:bottom-18 left-3 right-3 sm:left-4 sm:right-4 z-40 lg:hidden">
+    <div className="fixed left-3 right-3 z-40 lg:hidden" style={{ bottom: 'calc(4.75rem + var(--sab))' }}>
       <div
         onClick={() => setIsCartOpen(true)}
         className="bg-[#111418] text-white p-3.5 rounded-2xl shadow-xl flex items-center justify-between cursor-pointer border border-neutral-700/80 active:scale-[0.99] transition-transform"

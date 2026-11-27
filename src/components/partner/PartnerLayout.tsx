@@ -403,10 +403,53 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
         </header>
 
         {/* Content area */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-28 lg:pb-8">
           {children}
         </main>
       </div>
+
+      {/* ================= MOBILE BOTTOM NAVIGATION (restaurant app) ================= */}
+      <nav
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-neutral-200 px-2 pt-1.5 rounded-t-3xl shadow-[0_-4px_16px_rgba(0,0,0,0.06)] grid grid-cols-5"
+        style={{ paddingBottom: 'calc(var(--sab) + 6px)' }}
+        aria-label="Restaurant navigation"
+      >
+        {[
+          { label: 'Home', path: '/partner/dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
+          { label: 'Orders', path: '/partner/orders', icon: <ShoppingBag className="w-5 h-5" />, badge: newOrdersCount > 0 ? String(newOrdersCount) : undefined },
+          { label: 'Menu', path: '/partner/menu', icon: <UtensilsCrossed className="w-5 h-5" /> },
+          { label: 'Earnings', path: '/partner/earnings', icon: <DollarSign className="w-5 h-5" /> },
+        ].map(item => {
+          const isActive = location.pathname === item.path || location.pathname.startsWith(item.path + '/');
+          return (
+            <Link
+              key={item.path}
+              to={item.path}
+              className={`relative flex flex-col items-center gap-0.5 py-1.5 rounded-2xl transition-colors ${
+                isActive ? 'text-[#FF3B14] font-extrabold bg-orange-50' : 'text-neutral-500 font-medium'
+              }`}
+            >
+              <div className="relative">
+                {item.icon}
+                {item.badge && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 bg-[#FF3B14] text-white text-[9px] font-extrabold rounded-full flex items-center justify-center animate-pulse">
+                    {item.badge}
+                  </span>
+                )}
+              </div>
+              <span className="text-[10px] tracking-tight">{item.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          className="flex flex-col items-center gap-0.5 py-1.5 rounded-2xl text-neutral-500 font-medium"
+        >
+          <Menu className="w-5 h-5" />
+          <span className="text-[10px] tracking-tight">More</span>
+        </button>
+      </nav>
 
       {/* ================= MOBILE SIDEBAR DRAWER ================= */}
       {sidebarOpen && (

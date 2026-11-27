@@ -29,3 +29,32 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #a1a1aa;
 }
+
+/* ---------- Android app (Capacitor) look & feel ---------- */
+:root {
+  --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+html.app-native {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+  scroll-behavior: auto;
+}
+html.app-native body {
+  -webkit-user-select: none;
+  user-select: none;
+  background: #f6f6f7;
+}
+html.app-native input,
+html.app-native textarea,
+html.app-native [contenteditable] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+html.app-native ::-webkit-scrollbar { display: none; }
+html.app-native button, html.app-native a { touch-action: manipulation; }
+html.app-native button:active { transform: scale(0.97); }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+@keyframes appFadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.app-fade-up { animation: appFadeUp .35s ease-out both; }

@@ -1,18 +1,32 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { APP_MODE } from '../../appMode';
+import { APP_MODE, IS_APP } from '../../appMode';
+import { isAppReady } from '../../appReady';
 
 /**
- * Opening animation: a Foodio delivery rider (with the branded top box on the back) rides a scooter
- * from the left edge to the right. The white cover is wiped away right behind the scooter, so the
- * website appears as the rider passes. Shown once per browser session, never in staff areas.
+ * Opening animation: a Foodio delivery rider rides a scooter from the left edge to the right.
+ * The white cover is wiped away right behind the scooter, so the app appears as the rider passes.
+ *
+ * - Website: shown once per browser session, never in staff areas.
+ * - Android apps (customer / restaurant / rider): shown on every launch. The scooter keeps
+ *   riding (cover stays closed) until the app has really finished loading, and only then does
+ *   the final pass uncover the app, so it never opens half-loaded.
  */
 const SEEN_KEY = 'foodio_intro_seen';
-const DURATION_MS = 2800;
-const START_DELAY_MS = 250;
+const REVEAL_MS = 2600;
+const LOOP_MS = 1500;
+const START_DELAY_MS = 450;
+const MAX_WAIT_MS = 9000;
+
+const APP_LABEL: Record<string, string> = {
+  customer: '',
+  restaurant: 'Restaurant Partner',
+  rider: 'Rider',
+  web: '',
+};
 
 function shouldPlay(): boolean {
   if (typeof window === 'undefined') return false;
-  if (APP_MODE === 'restaurant' || APP_MODE === 'rider') return false;
+  if (IS_APP) return true; // every launch of the Android apps
   const p = window.location.pathname;
   if (p.startsWith('/admin') || p.startsWith('/partner') || p.startsWith('/rider')) return false;
   try {
@@ -38,6 +52,8 @@ export const IntroSplash: React.FC = () => {
     } catch {
       /* ignore */
     }
+    // the plain HTML splash in index.html (shown while the JS loads) can go now
+    document.getElementById('boot-splash')?.remove();
     const prevOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
 
@@ -47,24 +63,40 @@ export const IntroSplash: React.FC = () => {
     const W = () => rider.getBoundingClientRect().width || 300;
 
     let raf = 0;
-    let t0 = 0;
-    const place = (p: number) => {
+    let passStart = 0;
+    let phase: 'loop' | 'reveal' = 'loop';
+    const launchedAt = performance.now();
+
+    const place = (p: number, wipe: boolean) => {
       const w = W();
       const x = -w + p * (vw() + w + 20);
       rider.style.transform = `translate3d(${x}px,0,0)`;
-      // front wheel is ~88% along the scooter; uncover the page up to there
-      const edge = Math.max(0, x + w * 0.88);
-      cover.style.clipPath = `inset(0 0 0 ${edge}px)`;
+      // front wheel is ~88% along the scooter; uncover the page up to there (final pass only)
+      cover.style.clipPath = wipe ? `inset(0 0 0 ${Math.max(0, x + w * 0.88)}px)` : 'none';
     };
-    place(0);
+    place(0, false);
+
+    const startPass = (now: number, first: boolean) => {
+      passStart = now + (first ? START_DELAY_MS : 0);
+      const waited = now - launchedAt;
+      // Only uncover the app when it is really loaded (or after a safety timeout)
+      phase = !first && (isAppReady() || waited > MAX_WAIT_MS) ? 'reveal' : 'loop';
+      if (first && (isAppReady() || !IS_APP)) phase = 'reveal';
+    };
 
     const tick = (now: number) => {
-      if (!t0) t0 = now;
-      const elapsed = now - t0 - START_DELAY_MS;
-      const p = Math.min(1, Math.max(0, elapsed / DURATION_MS));
-      place(ease(p));
-      if (p < 1) raf = requestAnimationFrame(tick);
-      else setVisible(false);
+      if (!passStart) startPass(now, true);
+      const dur = phase === 'reveal' ? REVEAL_MS : LOOP_MS;
+      const p = Math.min(1, Math.max(0, (now - passStart) / dur));
+      place(ease(p), phase === 'reveal');
+      if (p >= 1) {
+        if (phase === 'reveal') {
+          setVisible(false);
+          return;
+        }
+        startPass(now, false);
+      }
+      raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
 
@@ -96,6 +128,17 @@ export const IntroSplash: React.FC = () => {
         className="absolute inset-0 bg-white"
         style={{ pointerEvents: 'all', background: 'radial-gradient(ellipse at 50% 60%, #fff4ec 0%, #ffffff 65%)' }}
       >
+      {/* brand mark */}
+      {IS_APP && (
+        <div className="absolute left-0 right-0 flex flex-col items-center" style={{ top: 'calc(50% - clamp(230px, 36vw, 380px) * 0.38 - 110px)' }}>
+          <img src="/brand/app-icon.png" alt="" className="w-20 h-auto" />
+          {APP_LABEL[APP_MODE] && (
+            <span className="mt-2 px-3 py-1 rounded-full bg-[#FF3B14] text-white text-xs font-extrabold tracking-wide">
+              {APP_LABEL[APP_MODE]}
+            </span>
+          )}
+        </div>
+      )}
       {/* road */}
       <div className="absolute left-0 right-0" style={{ top: 'calc(50% + clamp(230px, 36vw, 380px) * 0.237)' }}>
         <div

@@ -9,7 +9,10 @@ import { RiderProvider, useRider } from './context/RiderContext';
 import { CartProvider } from './context/CartContext';
 import { FavoritesProvider } from './context/FavoritesContext';
 import { LocationProvider } from './context/LocationContext';
-import { APP_MODE } from './appMode';
+import { APP_MODE, IS_APP } from './appMode';
+import { AppHomePage } from './pages/AppHomePage';
+import { AppTopBar } from './components/app/AppTopBar';
+import { ReadyGate } from './components/app/ReadyGate';
 import { useSiteContact } from './services/siteSettings';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { IntroSplash } from './components/common/IntroSplash';
@@ -206,12 +209,15 @@ function AppShell() {
   // Determine if current route is part of Admin Operations
   const isAdminRoute = location.pathname.startsWith('/admin');
 
+  // Android apps never show the website navbar / footer
   const hideCustomerChrome = isPartnerPortal || isRiderPortal || isAdminRoute;
+  const hideWebChrome = hideCustomerChrome || IS_APP;
+  const isCustomerApp = APP_MODE === 'customer';
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-neutral-900 selection:bg-[#FF3B14] selection:text-white">
       {/* Customer Navbar only when not in private Partner/Rider Dashboard */}
-      {!hideCustomerChrome && (
+      {!hideWebChrome && (
         <Navbar
           onOpenDownload={() => setIsDownloadOpen(true)}
           onOpenPartner={() => setIsPartnerOpen(true)}
@@ -219,8 +225,11 @@ function AppShell() {
         />
       )}
 
+      {/* Customer app: compact app-style top bar with a back button */}
+      {isCustomerApp && !hideCustomerChrome && <AppTopBar />}
+
       {/* Main Routing Flow */}
-      <main className="flex-1">
+      <main className="flex-1" style={isCustomerApp && !hideCustomerChrome ? { paddingBottom: 'calc(5.5rem + var(--sab))' } : undefined}>
         <Routes>
           {/* ================= PHASE 1 & 2 ROUTES ================= */}
           <Route
@@ -230,6 +239,8 @@ function AppShell() {
                 <Navigate to="/partner/dashboard" replace />
               ) : APP_MODE === 'rider' ? (
                 <Navigate to="/rider/dashboard" replace />
+              ) : APP_MODE === 'customer' ? (
+                <AppHomePage />
               ) : (
                 <HomePage
                   onOpenDownload={() => setIsDownloadOpen(true)}
@@ -350,7 +361,7 @@ function AppShell() {
       </main>
 
       {/* Footer only when not in private Partner/Rider/Admin Dashboard */}
-      {!hideCustomerChrome && (
+      {!hideWebChrome && (
         <Footer
           onOpenDownload={() => setIsDownloadOpen(true)}
           onOpenPartner={() => setIsPartnerOpen(true)}
@@ -359,7 +370,7 @@ function AppShell() {
       )}
 
       {/* Customer Cart & Mobile Bottom Navigation UI only on customer-facing routes */}
-      {!hideCustomerChrome && (
+      {!hideCustomerChrome && (APP_MODE === 'web' || APP_MODE === 'customer') && (
         <>
           <CartDrawer />
           <MobileCartBar />
@@ -407,6 +418,7 @@ export default function App() {
                 <FavoritesProvider>
                   <CartProvider>
                     <ScrollToTop />
+                    <ReadyGate />
                     <AppContent />
                     <IntroSplash />
                   </CartProvider>

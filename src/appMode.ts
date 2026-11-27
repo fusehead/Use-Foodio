@@ -13,3 +13,6 @@ const raw = ((import.meta as any).env?.VITE_APP_MODE as string | undefined) || '
 export const APP_MODE: AppMode = (['customer', 'restaurant', 'rider'] as string[]).includes(raw)
   ? (raw as AppMode)
   : 'web';
+
+/** True when this build is one of the Android apps (customer / restaurant / rider), false on the website. */
+export const IS_APP: boolean = APP_MODE !== 'web';
