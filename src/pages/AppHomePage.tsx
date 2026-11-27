@@ -88,7 +88,7 @@ const RowCard: React.FC<{ r: Restaurant }> = ({ r }) => (
 
 export const AppHomePage: React.FC = () => {
   const navigate = useNavigate();
-  const { selectedLocation, userCoords, nearMeLoading, enableNearMe, disableNearMe } = useLocation();
+  const { selectedLocation, setSelectedLocation, userCoords, nearMeLoading, enableNearMe, disableNearMe } = useLocation();
   const { isLoggedIn, user } = useAuth() as any;
   const { itemCount } = useCart();
   const [restaurants, setRestaurants] = useState<Restaurant[]>(() => getStoredRestaurants());
@@ -109,6 +109,24 @@ export const AppHomePage: React.FC = () => {
         districtOf(r.area).toLowerCase() === wanted
     );
   }, [restaurants, selectedLocation, userCoords]);
+
+  // Districts that actually have restaurants (so the customer is never stuck on an empty area)
+  const areasWithRestaurants = useMemo(() => {
+    const counts = new Map<string, number>();
+    restaurants.forEach(r => {
+      const d = districtOf(r.location) || districtOf(r.area);
+      if (d) counts.set(d, (counts.get(d) || 0) + 1);
+    });
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [restaurants]);
+
+  // First launch: if the default area has no restaurants, jump to the area that does
+  useEffect(() => {
+    if (userCoords || restaurants.length === 0 || inArea.length > 0 || areasWithRestaurants.length === 0) return;
+    let saved: string | null = null;
+    try { saved = localStorage.getItem('foodio_location'); } catch { /* ignore */ }
+    if (!saved) setSelectedLocation(areasWithRestaurants[0][0]);
+  }, [restaurants, inArea, areasWithRestaurants, userCoords, setSelectedLocation]);
 
   const popular = useMemo(
     () => [...inArea].sort((a, b) => Number(b.isOpen) - Number(a.isOpen) || (b.rating || 0) - (a.rating || 0)).slice(0, 8),
@@ -253,7 +271,26 @@ export const AppHomePage: React.FC = () => {
               <Store className="w-7 h-7" />
             </div>
             <p className="mt-3 font-extrabold text-neutral-900">No restaurants in {selectedLocation} yet</p>
-            <p className="text-sm text-neutral-500 mt-1">We're adding new kitchens every week. Try another area.</p>
+            <p className="text-sm text-neutral-500 mt-1">We're adding new kitchens every week. Restaurants are available in:</p>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              {areasWithRestaurants.map(([area, n]) => (
+                <button
+                  key={area}
+                  type="button"
+                  onClick={() => setSelectedLocation(area)}
+                  className="px-3 py-1.5 rounded-full bg-orange-50 text-[#FF3B14] text-xs font-extrabold active:bg-orange-100"
+                >
+                  {area} ({n})
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setSelectedLocation('All Bangladesh')}
+                className="px-3 py-1.5 rounded-full bg-neutral-100 text-neutral-700 text-xs font-extrabold"
+              >
+                All Bangladesh
+              </button>
+            </div>
           </div>
         ) : (
           <div className="mt-3 space-y-3">

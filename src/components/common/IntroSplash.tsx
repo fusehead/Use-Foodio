@@ -12,10 +12,10 @@ import { isAppReady } from '../../appReady';
  *   the final pass uncover the app, so it never opens half-loaded.
  */
 const SEEN_KEY = 'foodio_intro_seen';
-const REVEAL_MS = 2600;
-const LOOP_MS = 1500;
-const START_DELAY_MS = 450;
-const MAX_WAIT_MS = 9000;
+const REVEAL_MS = 1500;
+const LOOP_MS = 800;
+const START_DELAY_MS = 120;
+const MAX_WAIT_MS = 5000;
 
 const APP_LABEL: Record<string, string> = {
   customer: '',

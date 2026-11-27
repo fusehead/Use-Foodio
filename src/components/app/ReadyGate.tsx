@@ -11,7 +11,11 @@ export const ReadyGate: React.FC = () => {
   useEffect(() => {
     if (!authReady) return;
     let cancelled = false;
-    const fonts: Promise<unknown> = (document as any).fonts?.ready ?? Promise.resolve();
+    // don't let slow web fonts hold the splash: wait for them at most 600ms
+    const fonts: Promise<unknown> = Promise.race([
+      (document as any).fonts?.ready ?? Promise.resolve(),
+      new Promise<void>(r => setTimeout(r, 600)),
+    ]);
     const needsRestaurants = APP_MODE === 'customer' || APP_MODE === 'web';
 
     const restaurants = new Promise<void>(resolve => {
@@ -23,7 +27,7 @@ export const ReadyGate: React.FC = () => {
       window.addEventListener('foodio_restaurants_updated', on);
     });
 
-    const timeout = new Promise<void>(r => setTimeout(r, 5000));
+    const timeout = new Promise<void>(r => setTimeout(r, 3000));
     Promise.race([Promise.all([fonts, restaurants]), timeout]).then(() => {
       if (!cancelled) markAppReady();
     });
