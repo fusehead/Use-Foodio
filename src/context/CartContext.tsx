@@ -1,0 +1,196 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { CartItem, MenuItem, MenuItemVariant, Restaurant } from '../types';
+
+interface CartContextType {
+  cartItems: CartItem[];
+  currentRestaurantId: string | null;
+  currentRestaurantName: string | null;
+  addToCart: (
+    item: MenuItem,
+    restaurant?: Partial<Restaurant>,
+    quantity?: number,
+    variant?: MenuItemVariant
+  ) => boolean;
+  updateQuantity: (itemId: string, delta: number) => void;
+  removeFromCart: (itemId: string) => void;
+  clearCart: () => void;
+  itemCount: number;
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  isCartOpen: boolean;
+  setIsCartOpen: (open: boolean) => void;
+  quickViewItem: MenuItem | null;
+  setQuickViewItem: (item: MenuItem | null) => void;
+  conflictItem: { item: MenuItem; restaurant?: Partial<Restaurant>; quantity: number } | null;
+  resolveConflict: (proceed: boolean) => void;
+}
+
+/** A chosen size becomes its own cart line: own id, name with the size, and the size's price. */
+function applyVariant(item: MenuItem, variant?: MenuItemVariant): MenuItem {
+  if (!variant) return item;
+  const { variants: _ignored, ...rest } = item;
+  return {
+    ...rest,
+    id: `${item.id}__${variant.id}`,
+    name: `${item.name} (${variant.label})`,
+    price: variant.price,
+    baseItemId: item.id,
+    variantLabel: variant.label,
+  };
+}
+
+const CartContext = createContext<CartContextType | undefined>(undefined);
+
+export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('foodio_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [quickViewItem, setQuickViewItem] = useState<MenuItem | null>(null);
+  const [conflictItem, setConflictItem] = useState<{
+    item: MenuItem;
+    restaurant?: Partial<Restaurant>;
+    quantity: number;
+  } | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('foodio_cart', JSON.stringify(cartItems));
+    } catch {
+      // storage unavailable
+    }
+  }, [cartItems]);
+
+  const currentRestaurantId = cartItems.length > 0 ? cartItems[0].restaurantId : null;
+  const currentRestaurantName = cartItems.length > 0 ? cartItems[0].restaurantName : null;
+  const deliveryFee = cartItems.length > 0 ? cartItems[0].restaurantDeliveryFee : 0;
+
+  const addToCart = (
+    baseItem: MenuItem,
+    restaurant?: Partial<Restaurant>,
+    quantity: number = 1,
+    variant?: MenuItemVariant
+  ): boolean => {
+    const item = applyVariant(baseItem, variant);
+    const targetRestaurantId = restaurant?.id || item.restaurantId;
+    const targetRestaurantName = restaurant?.name || item.restaurantName;
+    const targetDeliveryFee = restaurant?.deliveryFee !== undefined ? restaurant.deliveryFee : 20;
+
+    // Check restaurant conflict
+    if (cartItems.length > 0 && currentRestaurantId && currentRestaurantId !== targetRestaurantId) {
+      setConflictItem({ item, restaurant, quantity });
+      return false;
+    }
+
+    setCartItems(prev => {
+      const existingIndex = prev.findIndex(ci => ci.item.id === item.id);
+      if (existingIndex > -1) {
+        const updated = [...prev];
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          quantity: updated[existingIndex].quantity + quantity,
+        };
+        return updated;
+      }
+      return [
+        ...prev,
+        {
+          item,
+          restaurantId: targetRestaurantId,
+          restaurantName: targetRestaurantName,
+          restaurantDeliveryFee: targetDeliveryFee,
+          quantity,
+        },
+      ];
+    });
+
+    return true;
+  };
+
+  const resolveConflict = (proceed: boolean) => {
+    if (proceed && conflictItem) {
+      const targetRestaurantId = conflictItem.restaurant?.id || conflictItem.item.restaurantId;
+      const targetRestaurantName = conflictItem.restaurant?.name || conflictItem.item.restaurantName;
+      const targetDeliveryFee =
+        conflictItem.restaurant?.deliveryFee !== undefined ? conflictItem.restaurant.deliveryFee : 20;
+
+      setCartItems([
+        {
+          item: conflictItem.item,
+          restaurantId: targetRestaurantId,
+          restaurantName: targetRestaurantName,
+          restaurantDeliveryFee: targetDeliveryFee,
+          quantity: conflictItem.quantity,
+        },
+      ]);
+    }
+    setConflictItem(null);
+  };
+
+  const updateQuantity = (itemId: string, delta: number) => {
+    setCartItems(prev =>
+      prev
+        .map(ci => {
+          if (ci.item.id === itemId) {
+            const newQty = ci.quantity + delta;
+            return newQty > 0 ? { ...ci, quantity: newQty } : null;
+          }
+          return ci;
+        })
+        .filter(Boolean) as CartItem[]
+    );
+  };
+
+  const removeFromCart = (itemId: string) => {
+    setCartItems(prev => prev.filter(ci => ci.item.id !== itemId));
+  };
+
+  const clearCart = () => {
+    setCartItems([]);
+  };
+
+  const itemCount = cartItems.reduce((acc, ci) => acc + ci.quantity, 0);
+  const subtotal = cartItems.reduce((acc, ci) => acc + ci.item.price * ci.quantity, 0);
+  const total = subtotal > 0 ? subtotal + deliveryFee : 0;
+
+  return (
+    <CartContext.Provider
+      value={{
+        cartItems,
+        currentRestaurantId,
+        currentRestaurantName,
+        addToCart,
+        updateQuantity,
+        removeFromCart,
+        clearCart,
+        itemCount,
+        subtotal,
+        deliveryFee,
+        total,
+        isCartOpen,
+        setIsCartOpen,
+        quickViewItem,
+        setQuickViewItem,
+        conflictItem,
+        resolveConflict,
+      }}
+    >
+      {children}
+    </CartContext.Provider>
+  );
+};
+
+export const useCart = () => {
+  const context = useContext(CartContext);
+  if (!context) {
+    throw new Error('useCart must be used within a CartProvider');
+  }
+  return context;
+};

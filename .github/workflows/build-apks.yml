@@ -31,7 +31,7 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build web app
+      - name: Build web app (${{ matrix.app }})
         run: npm run build
 
       - name: Create Android project and sync
@@ -39,12 +39,13 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Add Android permissions
+      - name: Add Android permissions (location, notifications)
         run: |
           M=android/app/src/main/AndroidManifest.xml
           for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS VIBRATE; do
-            grep -q "android.permission.$P" $M || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" $M
+            grep -q "android.permission.$P" $M || sed -i "s#<uses-permission android:name=\"android.permission.INTERNET\" />#&\n    <uses-permission android:name=\"android.permission.$P\" />#" $M
           done
+          grep uses-permission $M
 
       - name: Build debug APK
         working-directory: android

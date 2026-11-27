@@ -1,0 +1,438 @@
+import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { PartnerLayout } from '../../components/partner/PartnerLayout';
+import { usePartner } from '../../context/PartnerContext';
+import { Button } from '../../components/common/Button';
+import { EmptyState } from '../../components/common/EmptyState';
+import {
+  Search,
+  Filter,
+  CheckCircle2,
+  Clock,
+  Bike,
+  AlertCircle,
+  Eye,
+  XCircle,
+  Flame,
+} from 'lucide-react';
+import { RestaurantOrder, RestaurantOrderStatus } from '../../types';
+
+export const PartnerOrdersPage: React.FC = () => {
+  const { orders, updateOrderStatus, rejectOrder } = usePartner();
+
+  const [activeTab, setActiveTab] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState<'all' | 'cod' | 'online'>('all');
+
+  // Reject modal state
+  const [selectedOrderForReject, setSelectedOrderForReject] = useState<RestaurantOrder | null>(null);
+  const [rejectReason, setRejectReason] = useState('Item unavailable');
+
+  const filteredOrders = useMemo(() => {
+    return orders.filter(order => {
+      // Tab filter
+      if (activeTab === 'new' && order.status !== 'new') return false;
+      if (activeTab === 'preparing' && order.status !== 'accepted' && order.status !== 'preparing') return false;
+      if (activeTab === 'ready' && order.status !== 'ready' && order.status !== 'picked_up') return false;
+      if (activeTab === 'completed' && order.status !== 'completed') return false;
+      if (activeTab === 'cancelled' && order.status !== 'cancelled') return false;
+
+      // Payment filter
+      if (paymentFilter !== 'all' && order.paymentMethod !== paymentFilter) return false;
+
+      // Search query (Order ID or customer name)
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchesId = order.id.toLowerCase().includes(q);
+        const matchesCustomer = order.customer.name.toLowerCase().includes(q);
+        const matchesDish = order.items.some(it => it.name.toLowerCase().includes(q));
+        if (!matchesId && !matchesCustomer && !matchesDish) return false;
+      }
+
+      return true;
+    });
+  }, [orders, activeTab, paymentFilter, searchQuery]);
+
+  const handleAdvanceStatus = (order: RestaurantOrder) => {
+    switch (order.status) {
+      case 'new':
+        updateOrderStatus(order.id, 'accepted');
+        break;
+      case 'accepted':
+        updateOrderStatus(order.id, 'preparing');
+        break;
+      case 'preparing':
+        updateOrderStatus(order.id, 'ready');
+        break;
+      case 'ready':
+        updateOrderStatus(order.id, 'picked_up');
+        break;
+      case 'picked_up':
+        updateOrderStatus(order.id, 'completed');
+        break;
+    }
+  };
+
+  const handleConfirmReject = () => {
+    if (selectedOrderForReject) {
+      rejectOrder(selectedOrderForReject.id, rejectReason);
+      setSelectedOrderForReject(null);
+    }
+  };
+
+  const getStatusBadge = (status: RestaurantOrder['status']) => {
+    switch (status) {
+      case 'new':
+        return 'bg-rose-50 text-rose-700 border-rose-200 animate-pulse font-extrabold';
+      case 'accepted':
+        return 'bg-blue-50 text-blue-700 border-blue-200 font-bold';
+      case 'preparing':
+        return 'bg-amber-50 text-amber-700 border-amber-200 font-bold';
+      case 'ready':
+        return 'bg-purple-50 text-purple-700 border-purple-200 font-bold';
+      case 'picked_up':
+        return 'bg-indigo-50 text-indigo-700 border-indigo-200 font-bold';
+      case 'completed':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200 font-bold';
+      case 'cancelled':
+        return 'bg-neutral-100 text-neutral-500 border-neutral-200';
+    }
+  };
+
+  return (
+    <PartnerLayout>
+      <div className="space-y-6 animate-fadeIn">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
+              Order Management
+            </h1>
+            <p className="text-xs sm:text-sm text-neutral-500 mt-1">
+              Process customer tickets, monitor food preparation, and coordinate rider handoffs.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 self-start sm:self-auto px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-xl border border-emerald-200/80">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+            <span>Real-time Live Orders</span>
+          </div>
+        </div>
+
+        {/* Filter Controls: Tabs + Search + Payment */}
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-neutral-200/90 shadow-xs space-y-4">
+          {/* Status Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-bold text-neutral-600 scrollbar-none">
+            {[
+              { id: 'all', label: 'All Orders', count: orders.length },
+              { id: 'new', label: 'New', count: orders.filter(o => o.status === 'new').length },
+              {
+                id: 'preparing',
+                label: 'Preparing',
+                count: orders.filter(o => o.status === 'accepted' || o.status === 'preparing').length,
+              },
+              {
+                id: 'ready',
+                label: 'Ready / Dispatch',
+                count: orders.filter(o => o.status === 'ready' || o.status === 'picked_up').length,
+              },
+              {
+                id: 'completed',
+                label: 'Completed',
+                count: orders.filter(o => o.status === 'completed').length,
+              },
+              {
+                id: 'cancelled',
+                label: 'Cancelled',
+                count: orders.filter(o => o.status === 'cancelled').length,
+              },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3.5 py-2 rounded-xl transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === tab.id
+                    ? 'bg-[#111418] text-white shadow-xs'
+                    : 'bg-neutral-50 hover:bg-neutral-100 text-neutral-600'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                    activeTab === tab.id
+                      ? 'bg-neutral-800 text-neutral-200'
+                      : 'bg-neutral-200/80 text-neutral-600'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {/* Search Bar & Payment filter */}
+          <div className="flex flex-col sm:flex-row items-center gap-3 pt-2 border-t border-neutral-100">
+            <div className="relative flex-1 w-full">
+              <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-3" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Search order ID (e.g. FD-1032), customer, or food..."
+                className="w-full pl-10 pr-4 py-2 text-xs border border-neutral-200 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <span className="text-xs text-neutral-400 font-medium whitespace-nowrap">
+                Payment:
+              </span>
+              <select
+                value={paymentFilter}
+                onChange={e => setPaymentFilter(e.target.value as any)}
+                className="px-3 py-2 text-xs border border-neutral-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#FF3B14]"
+              >
+                <option value="all">All Methods</option>
+                <option value="cod">Cash on Delivery</option>
+                <option value="online">Online Payment</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Orders List / Cards */}
+        {filteredOrders.length > 0 ? (
+          <div className="space-y-4">
+            {filteredOrders.map(order => (
+              <div
+                key={order.id}
+                className="bg-white rounded-3xl p-5 sm:p-6 border border-neutral-200/90 shadow-xs hover:shadow-md transition-all space-y-4"
+              >
+                {/* Header row */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-neutral-100 gap-2">
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-base font-extrabold text-neutral-900">
+                      #{order.id}
+                    </span>
+                    <span className="text-xs text-neutral-400">
+                      • {order.createdAt}
+                    </span>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-neutral-100 text-neutral-700">
+                      {order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Paid Online'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-3 py-1 rounded-full text-xs uppercase border ${getStatusBadge(
+                        order.status
+                      )}`}
+                    >
+                      {order.status.replace('_', ' ')}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Customer info & Items summary */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 text-xs">
+                  {/* Customer (5 cols) */}
+                  <div className="md:col-span-5 bg-neutral-50 p-3.5 rounded-2xl border border-neutral-100 space-y-1">
+                    <div className="font-bold text-neutral-800">
+                      {order.customer.name}
+                    </div>
+                    <div className="text-neutral-500">
+                      {order.customer.phone} • {order.customer.area}
+                    </div>
+                    <div className="text-neutral-400 text-[11px] truncate">
+                      {order.customer.address}
+                    </div>
+                    {order.customer.instructions && (
+                      <div className="text-amber-800 bg-amber-50 p-1.5 rounded-lg border border-amber-200 text-[11px] mt-1">
+                        Note: {order.customer.instructions}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Items (7 cols) */}
+                  <div className="md:col-span-7 space-y-2">
+                    <div className="space-y-1 text-neutral-700">
+                      {order.items.map(it => (
+                        <div key={it.id} className="flex justify-between items-center py-0.5">
+                          <span className="flex items-center gap-2">
+                            <strong className="text-[#FF3B14]">{it.quantity}x</strong>
+                            <span>{it.name}</span>
+                          </span>
+                          <span className="font-bold text-neutral-900">
+                            ৳{it.price * it.quantity}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="pt-2 border-t border-neutral-100 flex justify-between items-center font-bold text-neutral-900">
+                      <span className="text-neutral-500">Total Bill Amount:</span>
+                      <span className="text-base text-[#FF3B14]">৳{order.total}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Action footer */}
+                <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-3">
+                  <Link
+                    to={`/partner/orders/${order.id}`}
+                    className="text-xs font-bold text-neutral-600 hover:text-[#FF3B14] flex items-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>View Full Receipt & Timeline</span>
+                  </Link>
+
+                  <div className="flex items-center gap-2">
+                    {order.status === 'new' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrderForReject(order)}
+                          className="px-3.5 py-1.5 rounded-xl border border-neutral-200 hover:bg-neutral-100 text-neutral-700 text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          Reject
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAdvanceStatus(order)}
+                          className="px-4 py-1.5 rounded-xl bg-[#FF3B14] hover:bg-[#e02600] text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer"
+                        >
+                          Accept Order ✓
+                        </button>
+                      </>
+                    )}
+
+                    {order.status === 'accepted' && (
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStatus(order)}
+                        className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer"
+                      >
+                        Start Preparing 👨‍🍳
+                      </button>
+                    )}
+
+                    {order.status === 'preparing' && (
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStatus(order)}
+                        className="px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer"
+                      >
+                        Mark Ready for Pickup 📦
+                      </button>
+                    )}
+
+                    {order.status === 'ready' && (
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStatus(order)}
+                        className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer flex items-center gap-1.5"
+                      >
+                        <Bike className="w-3.5 h-3.5" />
+                        <span>Hand to Foodio Rider 🚴</span>
+                      </button>
+                    )}
+
+                    {order.status === 'picked_up' && (
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStatus(order)}
+                        className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer"
+                      >
+                        Mark Completed ✓
+                      </button>
+                    )}
+
+                    {order.status === 'completed' && (
+                      <span className="text-xs font-semibold text-emerald-600 flex items-center gap-1">
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Order Fulfilled</span>
+                      </span>
+                    )}
+
+                    {order.status === 'cancelled' && (
+                      <span className="text-xs font-semibold text-rose-500 flex items-center gap-1">
+                        <XCircle className="w-4 h-4" />
+                        <span>Cancelled ({order.cancelReason || 'Customer Request'})</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            type="filter"
+            title="No orders found"
+            description="No orders currently match your filter or search criteria. New customer orders placed on Foodio will appear here in real-time."
+          />
+        )}
+      </div>
+
+      {/* Reject Modal */}
+      {selectedOrderForReject && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-neutral-200 space-y-4 animate-scaleIn">
+            <div className="flex items-center gap-2 text-rose-600">
+              <AlertCircle className="w-6 h-6" />
+              <h3 className="font-bold text-base text-neutral-900">
+                Reject Order #{selectedOrderForReject.id}?
+              </h3>
+            </div>
+            <p className="text-xs text-neutral-500">
+              Please specify the reason for cancelling this customer order.
+            </p>
+
+            <div className="space-y-2 text-xs">
+              {[
+                'Restaurant too busy',
+                'Item unavailable',
+                'Restaurant temporarily closed',
+                'Other kitchen emergency',
+              ].map(reason => (
+                <label
+                  key={reason}
+                  className="flex items-center gap-2.5 p-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 cursor-pointer"
+                >
+                  <input
+                    type="radio"
+                    name="rejectReason"
+                    value={reason}
+                    checked={rejectReason === reason}
+                    onChange={() => setRejectReason(reason)}
+                    className="text-[#FF3B14] focus:ring-[#FF3B14]"
+                  />
+                  <span className="font-medium text-neutral-800">{reason}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="pt-2 flex items-center justify-end gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedOrderForReject(null)}
+              >
+                Back
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleConfirmReject}
+                className="bg-rose-600 hover:bg-rose-700 text-white"
+              >
+                Confirm Rejection
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </PartnerLayout>
+  );
+};

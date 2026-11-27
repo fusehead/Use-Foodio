@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="100%" height="100%">
+  <defs>
+    <linearGradient id="foodioFavGrad" x1="0%" y1="30%" x2="100%" y2="70%">
+      <stop offset="0%" stop-color="#FF7A00" />
+      <stop offset="45%" stop-color="#FF4912" />
+      <stop offset="100%" stop-color="#FF2400" />
+    </linearGradient>
+  </defs>
+
+  <!-- Clean rounded background -->
+  <rect width="120" height="120" rx="28" fill="#FFFFFF" />
+
+  <g transform="translate(6, 6) scale(0.9)">
+    <!-- 3 Speed Bars -->
+    <rect x="14" y="44" width="28" height="6.5" rx="3.25" fill="url(#foodioFavGrad)" />
+    <rect x="2" y="55" width="38" height="6.5" rx="3.25" fill="url(#foodioFavGrad)" />
+    <rect x="14" y="66" width="20" height="6.5" rx="3.25" fill="url(#foodioFavGrad)" />
+
+    <!-- Main dynamic body of the F -->
+    <path
+      d="M 44 42 
+         C 46 20, 68 12, 98 12 
+         C 118 12, 132 17, 132 26 
+         C 132 34, 122 38, 108 38 
+         C 98 38, 88 36, 78 38 
+         C 68 40, 62 46, 60 54 
+         C 58 60, 60 68, 62 74 
+         C 64 80, 61 86, 56 94 
+         C 51 102, 45 108, 38 108 
+         C 32 108, 30 102, 33 94 
+         L 41 72 
+         C 42 64, 41 54, 44 42 Z"
+      fill="url(#foodioFavGrad)"
+    />
+
+    <!-- Lower middle arm of the F -->
+    <path
+      d="M 62 55 
+         C 66 49, 78 47, 94 47 
+         C 110 47, 118 52, 118 59 
+         C 118 66, 106 70, 92 70 
+         C 76 70, 66 63, 62 55 Z"
+      fill="url(#foodioFavGrad)"
+    />
+
+    <!-- Spoon Cutout (Negative Space) -->
+    <path
+      d="M 32 64 C 42 60, 56 52, 75 46 L 76 43 C 58 48, 44 56, 32 61 Z"
+      fill="#FFFFFF"
+    />
+    <ellipse cx="88" cy="45" rx="14" ry="8.5" fill="#FFFFFF" />
+  </g>
+</svg>
