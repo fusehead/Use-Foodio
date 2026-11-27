@@ -1,0 +1,556 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { AccountLayout } from '../../components/account/AccountLayout';
+import { useAuth } from '../../context/AuthContext';
+import { EmptyState } from '../../components/common/EmptyState';
+import { LeafletMap } from '../../components/maps/LeafletMap';
+import { RateRiderCard } from '../../components/account/RateRiderCard';
+import { OrderChatPanel } from '../../components/chat/OrderChatPanel';
+import { useOrderChat } from '../../services/orderChat';
+import {
+  Check,
+  ChevronRight,
+  Clock,
+  Home,
+  Loader2,
+  MapPin,
+  MessageSquare,
+  Navigation,
+  Phone,
+  ReceiptText,
+  RotateCcw,
+  ShieldCheck,
+  Store,
+  Wallet,
+  XCircle,
+} from 'lucide-react';
+import { docToCustomerOrder, subscribeOrderDoc } from '../../services/orderSync';
+import {
+  TRACK_STEPS,
+  stageCopy,
+  etaMinutes,
+  formatClock,
+  ago,
+  restaurantPoint,
+  customerPoint,
+  roadKm,
+} from '../../services/orderTracking';
+import type { Order } from '../../types';
+
+const card = 'bg-white rounded-3xl border border-neutral-200/90 shadow-xs';
+
+/* ------------------------------------------------------------------ hero */
+
+const HeroStatus: React.FC<{
+  order: Order;
+  stage: number;
+  arrivalMs: number | null;
+  now: number;
+}> = ({ order, stage, arrivalMs, now }) => {
+  const cancelled = order.status === 'cancelled';
+  const delivered = stage >= 5 && !cancelled;
+  const copy = stageCopy(stage, !!order.rider);
+
+  const bg = cancelled
+    ? 'from-neutral-800 to-neutral-900'
+    : delivered
+    ? 'from-emerald-500 to-emerald-600'
+    : 'from-[#FF3B14] to-[#FF7A00]';
+
+  const minsLeft = arrivalMs ? Math.max(1, Math.round((arrivalMs - now) / 60000)) : null;
+
+  return (
+    <div className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${bg} text-white p-5 sm:p-7 shadow-lg`}>
+      <div className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-white/10 blur-2xl pointer-events-none" aria-hidden="true" />
+      <div className="absolute -left-12 -bottom-16 w-52 h-52 rounded-full bg-black/10 blur-2xl pointer-events-none" aria-hidden="true" />
+
+      <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <div className="min-w-0">
+          <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest bg-white/20 backdrop-blur-xs rounded-full px-2.5 py-1">
+            {cancelled ? (
+              <>
+                <XCircle className="w-3 h-3" />
+                <span>Cancelled</span>
+              </>
+            ) : delivered ? (
+              <>
+                <Check className="w-3 h-3" />
+                <span>Completed</span>
+              </>
+            ) : (
+              <>
+                <span className="relative flex w-2 h-2">
+                  <span className="absolute inline-flex h-full w-full rounded-full bg-white opacity-75 animate-ping" />
+                  <span className="relative inline-flex rounded-full w-2 h-2 bg-white" />
+                </span>
+                <span>Live tracking</span>
+              </>
+            )}
+          </div>
+
+          <h2 className="mt-3 text-2xl sm:text-3xl font-black tracking-tight leading-tight">
+            {cancelled ? 'This order was cancelled' : copy.title}
+          </h2>
+          <p className="mt-1 text-sm text-white/85 max-w-md">
+            {cancelled
+              ? order.cancelReason || `${order.restaurantName} could not complete this order. You have not been charged for undelivered food.`
+              : delivered
+              ? `Delivered${order.timeline?.delivered ? ` at ${order.timeline.delivered}` : ''}. ${copy.subtitle}`
+              : copy.subtitle}
+          </p>
+        </div>
+
+        {!cancelled && !delivered && minsLeft != null && arrivalMs && (
+          <div className="shrink-0 bg-white/15 backdrop-blur-xs border border-white/25 rounded-2xl px-5 py-3.5 text-center sm:text-right">
+            <div className="text-[10px] font-bold uppercase tracking-widest text-white/80 flex items-center justify-center sm:justify-end gap-1">
+              <Clock className="w-3 h-3" />
+              <span>Estimated arrival</span>
+            </div>
+            <div className="text-3xl font-black leading-none mt-1.5 tabular-nums">{formatClock(arrivalMs)}</div>
+            <div className="text-xs font-semibold text-white/85 mt-1">about {minsLeft} min</div>
+          </div>
+        )}
+      </div>
+
+      {/* Segmented progress */}
+      {!cancelled && (
+        <div className="relative mt-6">
+          <div className="flex items-center gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={5} aria-valuenow={stage}>
+            {TRACK_STEPS.map((s, i) => (
+              <div key={s.key} className="flex-1 h-1.5 rounded-full bg-white/25 overflow-hidden">
+                <div
+                  className={`h-full rounded-full bg-white transition-all duration-700 ${i === stage && !delivered ? 'animate-pulse' : ''}`}
+                  style={{ width: i < stage || delivered ? '100%' : i === stage ? '55%' : '0%' }}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="hidden sm:flex mt-2 text-[10px] font-semibold text-white/80">
+            {TRACK_STEPS.map((s, i) => (
+              <span key={s.key} className={`flex-1 truncate pr-1 ${i === stage ? 'text-white font-extrabold' : ''}`}>
+                {s.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ timeline */
+
+const Timeline: React.FC<{ order: Order; stage: number }> = ({ order, stage }) => {
+  const cancelled = order.status === 'cancelled';
+  return (
+    <div className={`${card} p-5 sm:p-6`}>
+      <div className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-400 mb-5">Order progress</div>
+      <ol>
+        {TRACK_STEPS.map((s, i) => {
+          const done = !cancelled && (i < stage || stage >= 5);
+          const active = !cancelled && !done && i === stage;
+          const time = i === 0 ? order.createdAt : s.timeKey ? order.timeline?.[s.timeKey] : '';
+          const last = i === TRACK_STEPS.length - 1;
+          return (
+            <li key={s.key} className="flex gap-3.5">
+              <div className="flex flex-col items-center">
+                <div
+                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs font-bold transition-all ${
+                    done
+                      ? 'bg-emerald-500 text-white'
+                      : active
+                      ? 'bg-[#FF3B14] text-white ring-4 ring-orange-100'
+                      : 'bg-neutral-100 text-neutral-400'
+                  }`}
+                >
+                  {done ? <Check className="w-4 h-4" /> : active ? <span className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" /> : i + 1}
+                </div>
+                {!last && <div className={`w-0.5 flex-1 min-h-[22px] my-1 rounded-full ${done ? 'bg-emerald-400' : 'bg-neutral-200'}`} />}
+              </div>
+              <div className={`flex-1 min-w-0 ${last ? '' : 'pb-4'}`}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className={`text-sm font-bold leading-tight ${active ? 'text-[#FF3B14]' : done ? 'text-neutral-900' : 'text-neutral-400'}`}>
+                    {s.label}
+                  </span>
+                  <span className="text-[11px] font-semibold text-neutral-400 tabular-nums shrink-0">
+                    {done || (active && i === 0) ? time || '' : active ? 'Now' : ''}
+                  </span>
+                </div>
+                {(done || active) && <p className="text-xs text-neutral-500 mt-0.5">{s.hint}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ rider */
+
+const RiderCard: React.FC<{ order: Order; stage: number; unread: number; onChat: () => void }> = ({ order, stage, unread, onChat }) => {
+  const cancelled = order.status === 'cancelled';
+  if (cancelled) return null;
+  const rider = order.rider;
+  const delivered = stage >= 5;
+
+  if (!rider) {
+    return (
+      <div className={`${card} p-5 flex items-center gap-3.5`}>
+        <div className="w-12 h-12 rounded-2xl bg-orange-50 text-[#FF3B14] flex items-center justify-center shrink-0">
+          <Loader2 className="w-5 h-5 animate-spin" />
+        </div>
+        <div>
+          <div className="text-sm font-bold text-neutral-900">{stage === 0 ? 'Rider assigned after acceptance' : 'Finding your rider…'}</div>
+          <div className="text-xs text-neutral-500 mt-0.5">
+            {stage === 0 ? 'Once the restaurant accepts, nearby riders get the request.' : 'Nearby riders have been notified. This usually takes a minute or two.'}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const phone = (rider.phone || '').replace(/[^\d+]/g, '');
+  return (
+    <div className={`${card} p-5 space-y-4`}>
+      <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">
+        <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+        <span>Your delivery rider</span>
+      </div>
+      <div className="flex items-center gap-3.5">
+        {rider.photo && rider.photo.startsWith('data:image/') ? (
+          <img src={rider.photo} alt={rider.name} className="w-14 h-14 rounded-2xl object-cover border border-neutral-100 shrink-0" />
+        ) : (
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-100 to-orange-50 text-[#FF3B14] flex items-center justify-center font-black text-xl shrink-0">
+            {(rider.name || 'R').trim().charAt(0).toUpperCase()}
+          </div>
+        )}
+        <div className="min-w-0">
+          <div className="font-extrabold text-base text-neutral-900 truncate">{rider.name}</div>
+          <div className="flex items-center gap-1.5 text-xs text-neutral-500 mt-0.5 min-w-0">
+            <span className="font-bold text-amber-500 shrink-0">{rider.rating > 0 ? `★ ${rider.rating.toFixed(1)}` : 'New rider'}</span>
+            <span>•</span>
+            <span className="truncate capitalize">{rider.vehicle}</span>
+          </div>
+        </div>
+      </div>
+      {!delivered && (
+        <div className="grid grid-cols-2 gap-2.5">
+          <a
+            href={phone ? `tel:${phone}` : undefined}
+            aria-disabled={!phone}
+            className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-colors ${
+              phone ? 'bg-[#FF3B14] hover:bg-[#e03410] text-white' : 'bg-neutral-100 text-neutral-400 pointer-events-none'
+            }`}
+          >
+            <Phone className="w-4 h-4" />
+            <span>Call rider</span>
+          </a>
+          <button
+            type="button"
+            onClick={onChat}
+            className="relative flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold bg-neutral-900 hover:bg-neutral-800 text-white transition-colors cursor-pointer"
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span>Chat</span>
+            {unread > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-[#FF3B14] text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white">
+                {unread > 9 ? '9+' : unread}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ page */
+
+export const OrderTrackingPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const { user, getOrderById } = useAuth();
+  const navigate = useNavigate();
+
+  const localOrder = id ? getOrderById(id) : undefined;
+
+  // Order placed on another phone/browser: load it from the cloud (only if it is this customer's order)
+  const [remote, setRemote] = useState<Order | null | undefined>(undefined);
+  useEffect(() => {
+    if (localOrder || !id || !user) return;
+    setRemote(undefined);
+    return subscribeOrderDoc(id, d => setRemote(d && d.customerId && d.customerId === user.id ? docToCustomerOrder(d) : null));
+  }, [localOrder, id, user?.id]);
+
+  const order = localOrder || remote || undefined;
+
+  // Chat with the rider: opens once a rider is assigned, closes when the order ends
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatEnabled = !!order?.rider && order?.status !== 'cancelled';
+  const chat = useOrderChat(order?.id, 'customer', chatEnabled, chatOpen);
+
+  // Clock tick for "updated x sec ago" and the minutes-left counter
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(t);
+  }, []);
+
+  const stage = order ? (order.status === 'delivered' ? 5 : order.stage ?? 0) : 0;
+
+  // ETA is recalculated only when something real changes (step, rider moved ~100 m), so the clock time stays stable.
+  const loc = order?.riderLocation;
+  const etaKey = `${order?.id}|${order?.status}|${stage}|${loc ? `${loc.lat.toFixed(3)},${loc.lng.toFixed(3)}` : ''}`;
+  const [arrivalMs, setArrivalMs] = useState<number | null>(null);
+  useEffect(() => {
+    if (!order) return;
+    const m = etaMinutes(order);
+    setArrivalMs(m == null ? null : Date.now() + m * 60000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [etaKey]);
+
+  const points = useMemo(() => (order ? { rest: restaurantPoint(order), cust: customerPoint(order) } : null), [order?.id, order?.restaurantLoc, order?.customerLoc, order?.restaurantArea]);
+
+  if (!order || !points) {
+    if (!localOrder && remote === undefined && user) {
+      return (
+        <AccountLayout>
+          <div className="flex items-center justify-center gap-2 py-24 text-sm text-neutral-500">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span>Loading your order…</span>
+          </div>
+        </AccountLayout>
+      );
+    }
+    return (
+      <AccountLayout>
+        <EmptyState
+          type="error"
+          title="Order not found"
+          description="We couldn't find tracking details for this order on your account."
+          actionText="Back to My Orders"
+          onAction={() => navigate('/account/orders')}
+        />
+      </AccountLayout>
+    );
+  }
+
+  const cancelled = order.status === 'cancelled';
+  const delivered = stage >= 5 && !cancelled;
+  const showMap = !cancelled && !delivered;
+
+  const riderKm = order.riderLocation ? roadKm(order.riderLocation, points.cust) : null;
+  const routePts =
+    stage >= 3 && order.riderLocation ? [order.riderLocation, points.cust] : [points.rest, points.cust];
+
+  const mapChip = order.riderLocation
+    ? { text: `Rider location updated ${ago(order.riderLocation.updatedAt || now, now)}`, live: true }
+    : order.rider
+    ? { text: 'Waiting for the rider’s live location…', live: false }
+    : { text: 'Rider will appear on the map once assigned', live: false };
+
+  const itemCount = order.items.reduce((s, i) => s + i.quantity, 0);
+  const addr = order.deliveryAddress;
+
+  return (
+    <AccountLayout>
+      <div className="space-y-5">
+        {/* Header */}
+        <div>
+          <div className="flex items-center gap-1.5 text-xs text-neutral-400 font-medium mb-1">
+            <Link to="/account/orders" className="hover:text-neutral-900 transition-colors">
+              My Orders
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5" />
+            <span>Tracking</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">Order #{order.id}</h1>
+            <span className="text-xs font-bold text-neutral-500 bg-neutral-100 rounded-full px-2.5 py-1">
+              {itemCount} {itemCount === 1 ? 'item' : 'items'} · ৳{order.total}
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm text-neutral-500 mt-1 flex items-center gap-1.5 flex-wrap">
+            <Store className="w-3.5 h-3.5" />
+            <strong className="text-neutral-700">{order.restaurantName}</strong>
+            <span>→</span>
+            <Home className="w-3.5 h-3.5" />
+            <strong className="text-neutral-700">{addr.area}</strong>
+          </p>
+        </div>
+
+        <HeroStatus order={order} stage={stage} arrivalMs={arrivalMs} now={now} />
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left: map + timeline */}
+          <div className="lg:col-span-7 space-y-5">
+            {showMap && (
+              <div className="rounded-3xl overflow-hidden border border-neutral-200/90 shadow-xs bg-white">
+                <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100">
+                  <div className="flex items-center gap-2 text-sm font-bold text-neutral-900">
+                    <Navigation className="w-4 h-4 text-[#FF3B14]" />
+                    <span>Live map</span>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full px-2.5 py-1 ${
+                      mapChip.live ? 'bg-emerald-50 text-emerald-700' : 'bg-neutral-100 text-neutral-500'
+                    }`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${mapChip.live ? 'bg-emerald-500 animate-pulse' : 'bg-neutral-400'}`} />
+                    {mapChip.text}
+                  </span>
+                </div>
+                <div className="relative h-[300px] sm:h-[380px] bg-neutral-100">
+                  <LeafletMap
+                    markers={[
+                      { ...points.rest, label: order.restaurantName, kind: 'restaurant' },
+                      ...(order.riderLocation
+                        ? [{ ...order.riderLocation, label: `Rider: ${order.rider?.name || 'On the way'}`, kind: 'rider' as const }]
+                        : []),
+                      { ...points.cust, label: `Your address (${addr.area})`, kind: 'customer' },
+                    ]}
+                    route={routePts}
+                  />
+                </div>
+                <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 border-t border-neutral-100">
+                  <div className="flex items-center gap-3">
+                    <span className="flex items-center gap-1">🍔 Restaurant</span>
+                    <span className="flex items-center gap-1">🛵 Rider</span>
+                    <span className="flex items-center gap-1">📍 You</span>
+                  </div>
+                  {riderKm != null && stage >= 3 && (
+                    <span className="font-bold text-neutral-700">~{riderKm.toFixed(1)} km away</span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Rider card shows here on phones, in the right column on desktop */}
+            <div className="lg:hidden">
+              <RiderCard order={order} stage={stage} unread={chat.unread} onChat={() => setChatOpen(true)} />
+            </div>
+
+            {delivered && (
+              <div className="lg:hidden">
+                <RateRiderCard order={order} />
+              </div>
+            )}
+
+            <Timeline order={order} stage={stage} />
+          </div>
+
+          {/* Right: rider, delivery details, receipt */}
+          <div className="lg:col-span-5 space-y-5">
+            <div className="hidden lg:block space-y-5">
+              <RiderCard order={order} stage={stage} unread={chat.unread} onChat={() => setChatOpen(true)} />
+              {delivered && <RateRiderCard order={order} />}
+            </div>
+
+            {cancelled && (
+              <div className={`${card} p-5 flex items-center justify-between gap-3`}>
+                <div className="text-sm font-bold text-neutral-900">Still hungry?</div>
+                <Link
+                  to={order.restaurantId ? `/restaurants/${order.restaurantId}` : '/restaurants'}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF3B14] hover:bg-[#e03410] text-white text-xs font-bold"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Order again</span>
+                </Link>
+              </div>
+            )}
+
+            {/* Delivery details */}
+            <div className={`${card} p-5 space-y-4`}>
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">Delivery details</div>
+              <div className="flex gap-3">
+                <div className="w-9 h-9 rounded-xl bg-neutral-900 text-white flex items-center justify-center shrink-0">
+                  <MapPin className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 text-sm">
+                  <div className="font-bold text-neutral-900">{addr.customerName}</div>
+                  <div className="text-neutral-600 text-xs mt-0.5 break-words">
+                    {addr.address}
+                    {addr.area ? `, ${addr.area}` : ''}
+                  </div>
+                  {addr.phone && <div className="text-neutral-500 text-xs mt-0.5">{addr.phone}</div>}
+                  {addr.instructions && (
+                    <div className="mt-2 text-[11px] text-neutral-600 bg-neutral-50 border border-neutral-100 rounded-lg px-2.5 py-1.5">
+                      “{addr.instructions}”
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {order.paymentMethod === 'cod' ? (
+                <div className="flex items-center gap-3 bg-amber-50 border border-amber-200/80 rounded-2xl px-3.5 py-3">
+                  <Wallet className="w-4 h-4 text-amber-600 shrink-0" />
+                  <div className="text-xs text-amber-900">
+                    {delivered ? 'Paid in cash on delivery' : <>Pay <strong>৳{order.total}</strong> in cash to the rider</>}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200/80 rounded-2xl px-3.5 py-3">
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="text-xs text-emerald-900 font-semibold">Paid online — nothing to pay at the door</div>
+                </div>
+              )}
+            </div>
+
+            {/* Receipt */}
+            <div className={`${card} p-5 space-y-3`}>
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">
+                <ReceiptText className="w-3.5 h-3.5" />
+                <span>Order summary</span>
+              </div>
+              <ul className="divide-y divide-neutral-100">
+                {order.items.map((ci, idx) => (
+                  <li key={`${ci.item.id}-${idx}`} className="flex items-center gap-3 py-2.5">
+                    {ci.item.image ? (
+                      <img src={ci.item.image} alt="" className="w-11 h-11 rounded-xl object-cover bg-neutral-100 shrink-0" loading="lazy" />
+                    ) : (
+                      <div className="w-11 h-11 rounded-xl bg-neutral-100 shrink-0" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-neutral-900 truncate">{ci.item.name}</div>
+                      <div className="text-[11px] text-neutral-500">
+                        {ci.item.variantLabel ? `${ci.item.variantLabel} · ` : ''}Qty {ci.quantity}
+                      </div>
+                    </div>
+                    <div className="text-sm font-bold text-neutral-900 tabular-nums">৳{ci.item.price * ci.quantity}</div>
+                  </li>
+                ))}
+              </ul>
+              <div className="pt-2 border-t border-neutral-100 space-y-1.5 text-xs text-neutral-600">
+                <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">৳{order.subtotal}</span></div>
+                <div className="flex justify-between"><span>Delivery fee</span><span className="tabular-nums">{order.deliveryFee > 0 ? `৳${order.deliveryFee}` : 'Free'}</span></div>
+                {order.discount > 0 && (
+                  <div className="flex justify-between text-emerald-600 font-semibold"><span>Discount</span><span className="tabular-nums">−৳{order.discount}</span></div>
+                )}
+                <div className="flex justify-between pt-2 border-t border-neutral-100 text-sm font-extrabold text-neutral-900">
+                  <span>Total</span>
+                  <span className="text-[#FF3B14] tabular-nums">৳{order.total}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {order.rider && (
+        <OrderChatPanel
+          open={chatOpen}
+          onClose={() => setChatOpen(false)}
+          orderId={order.id}
+          role="customer"
+          myName={addr.customerName || user?.name || 'Customer'}
+          otherName={order.rider.name}
+          otherSubtitle="Your delivery rider · Foodio verified"
+          messages={chat.messages}
+          loadError={chat.error}
+          theme="light"
+          closedReason={delivered ? 'This delivery is complete, so the chat is closed.' : cancelled ? 'This order was cancelled.' : undefined}
+        />
+      )}
+    </AccountLayout>
+  );
+};
