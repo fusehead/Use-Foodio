@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { IS_APP } from '../../appMode';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { AccountLayout } from '../../components/account/AccountLayout';
 import { useAuth } from '../../context/AuthContext';
 import { EmptyState } from '../../components/common/EmptyState';
 import { LeafletMap } from '../../components/maps/LeafletMap';
+import { useRoadRoute } from '../../services/routing';
 import { RateRiderCard } from '../../components/account/RateRiderCard';
 import { OrderChatPanel } from '../../components/chat/OrderChatPanel';
 import { useOrderChat } from '../../services/orderChat';
@@ -298,18 +300,33 @@ export const OrderTrackingPage: React.FC = () => {
 
   const stage = order ? (order.status === 'delivered' ? 5 : order.stage ?? 0) : 0;
 
+  const points = useMemo(() => (order ? { rest: restaurantPoint(order), cust: customerPoint(order) } : null), [order?.id, order?.restaurantLoc, order?.customerLoc, order?.restaurantArea]);
+
+  // Real road route + travel time: rider -> you once the food is picked up, otherwise restaurant -> you
+  const trackingLive = !!order && order.status !== 'cancelled' && stage < 5;
+  const routeFrom = order && stage >= 3 && order.riderLocation ? order.riderLocation : points?.rest;
+  const road = useRoadRoute(routeFrom, points?.cust, trackingLive && !!points);
+
   // ETA is recalculated only when something real changes (step, rider moved ~100 m), so the clock time stays stable.
   const loc = order?.riderLocation;
-  const etaKey = `${order?.id}|${order?.status}|${stage}|${loc ? `${loc.lat.toFixed(3)},${loc.lng.toFixed(3)}` : ''}`;
+  const etaKey = `${order?.id}|${order?.status}|${stage}|${loc ? `${loc.lat.toFixed(3)},${loc.lng.toFixed(3)}` : ''}|${road ? Math.round(road.durationMin) : ''}`;
   const [arrivalMs, setArrivalMs] = useState<number | null>(null);
   useEffect(() => {
     if (!order) return;
     const m = etaMinutes(order);
-    setArrivalMs(m == null ? null : Date.now() + m * 60000);
+    // On the road to you: trust the real route time (+2 min to find the door)
+    const roadM = road && stage >= 3 && loc ? Math.round(road.durationMin) + 2 : null;
+    setArrivalMs(m == null ? null : Date.now() + (roadM ?? m) * 60000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [etaKey]);
 
-  const points = useMemo(() => (order ? { rest: restaurantPoint(order), cust: customerPoint(order) } : null), [order?.id, order?.restaurantLoc, order?.customerLoc, order?.restaurantArea]);
+  // Tell the customer (buzz + banner) the moment the rider is at the door
+  const arrivedAtDoor = (order as any)?.deliveryStatus === 'ARRIVED_AT_CUSTOMER' && stage < 5;
+  useEffect(() => {
+    if (arrivedAtDoor) {
+      try { navigator.vibrate?.([250, 120, 250, 120, 400]); } catch { /* not supported */ }
+    }
+  }, [arrivedAtDoor]);
 
   if (!order || !points) {
     if (!localOrder && remote === undefined && user) {
@@ -342,9 +359,10 @@ export const OrderTrackingPage: React.FC = () => {
   const riderKm = order.riderLocation ? roadKm(order.riderLocation, points.cust) : null;
   const routePts =
     stage >= 3 && order.riderLocation ? [order.riderLocation, points.cust] : [points.rest, points.cust];
+  const roadFromRider = !!road && stage >= 3 && !!order.riderLocation;
 
   const mapChip = order.riderLocation
-    ? { text: `Rider location updated ${ago(order.riderLocation.updatedAt || now, now)}`, live: true }
+    ? { text: `${roadFromRider ? `${road!.distanceKm} km away · ` : ''}Updated ${ago(order.riderLocation.updatedAt || now, now)}`, live: true }
     : order.rider
     ? { text: 'Waiting for the rider’s live location…', live: false }
     : { text: 'Rider will appear on the map once assigned', live: false };
@@ -357,7 +375,7 @@ export const OrderTrackingPage: React.FC = () => {
       <div className="space-y-5">
         {/* Header */}
         <div>
-          <div className="flex items-center gap-1.5 text-xs text-neutral-400 font-medium mb-1">
+          <div className={`items-center gap-1.5 text-xs text-neutral-400 font-medium mb-1 ${IS_APP ? 'hidden' : 'flex'}`}>
             <Link to="/account/orders" className="hover:text-neutral-900 transition-colors">
               My Orders
             </Link>
@@ -378,6 +396,16 @@ export const OrderTrackingPage: React.FC = () => {
             <strong className="text-neutral-700">{addr.area}</strong>
           </p>
         </div>
+
+        {arrivedAtDoor && (
+          <div className="rounded-3xl bg-emerald-500 text-white px-5 py-4 shadow-lg flex items-center gap-3 animate-pulse">
+            <span className="text-3xl">🛵</span>
+            <div>
+              <div className="font-extrabold text-base">Your rider has arrived!</div>
+              <div className="text-xs text-emerald-50">Please come out to collect your order.</div>
+            </div>
+          </div>
+        )}
 
         <HeroStatus order={order} stage={stage} arrivalMs={arrivalMs} now={now} />
 
@@ -400,7 +428,7 @@ export const OrderTrackingPage: React.FC = () => {
                     {mapChip.text}
                   </span>
                 </div>
-                <div className="relative h-[300px] sm:h-[380px] bg-neutral-100">
+                <div className={`relative bg-neutral-100 ${IS_APP ? 'h-[44vh] min-h-[280px]' : 'h-[300px] sm:h-[380px]'}`}>
                   <LeafletMap
                     markers={[
                       { ...points.rest, label: order.restaurantName, kind: 'restaurant' },
@@ -409,7 +437,8 @@ export const OrderTrackingPage: React.FC = () => {
                         : []),
                       { ...points.cust, label: `Your address (${addr.area})`, kind: 'customer' },
                     ]}
-                    route={routePts}
+                    route={road?.points ?? routePts}
+                    routeStyle={road ? 'road' : 'dashed'}
                   />
                 </div>
                 <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 border-t border-neutral-100">

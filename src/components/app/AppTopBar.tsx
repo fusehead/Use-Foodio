@@ -28,7 +28,7 @@ const TITLES: Array<[RegExp, string]> = [
 export const AppTopBar: React.FC = () => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  if (pathname === '/') return null;
+  if (pathname === '/' || pathname === '/account' || pathname === '/account/' || pathname === '/login' || pathname === '/register') return null;
 
   // Restaurant page: the photo goes edge to edge, so only a floating back button
   const isRestaurantDetail = /^\/restaurants\/[^/]+/.test(pathname);

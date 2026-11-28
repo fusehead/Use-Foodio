@@ -58,3 +58,11 @@ html.app-native button:active { transform: scale(0.97); }
 .no-scrollbar { scrollbar-width: none; }
 @keyframes appFadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .app-fade-up { animation: appFadeUp .35s ease-out both; }
+
+/* Customer app: pages were designed for a tall website navbar; fit them under the slim app bar */
+.app-customer-main .pt-20,
+.app-customer-main .pt-24,
+.app-customer-main .pt-28 { padding-top: calc(var(--sat) + 4.5rem); }
+.app-customer-main .sticky.top-20 { top: calc(var(--sat) + 3.5rem); }
+
+html.app-native main > * { animation: appFadeUp .25s ease-out both; }

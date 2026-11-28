@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { useCart } from '../../context/CartContext';
 import { Button } from '../../components/common/Button';
+import { IS_APP } from '../../appMode';
 import {
   ShoppingBag,
   Clock,
@@ -35,6 +36,8 @@ export const AccountOverviewPage: React.FC = () => {
       <div className="space-y-6">
         {/* Welcome Greeting */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs">
+          {!IS_APP && (
+            <>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
             Hello, {user?.name.split(' ')[0]} 👋
           </h1>
@@ -42,8 +45,11 @@ export const AccountOverviewPage: React.FC = () => {
             Welcome to your Foodio account. Track deliveries, inspect past receipts, or reorder your favorite meals across Bangladesh.
           </p>
 
+            </>
+          )}
+
           {/* 4 Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mt-6">
+          <div className={`grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 ${IS_APP ? '' : 'mt-6'}`}>
             <div className="p-4 rounded-2xl bg-neutral-50 border border-neutral-100">
               <div className="w-8 h-8 rounded-xl bg-orange-100 text-[#FF3B14] flex items-center justify-center mb-2">
                 <ShoppingBag className="w-4 h-4" />

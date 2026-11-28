@@ -7,6 +7,7 @@ import { DeliveryMap } from '../../components/rider/DeliveryMap';
 import { Button } from '../../components/common/Button';
 import { OrderChatPanel } from '../../components/chat/OrderChatPanel';
 import { useOrderChat } from '../../services/orderChat';
+import { startRiderGps } from '../../services/riderGps';
 import {
   Bike,
   Store,
@@ -60,25 +61,25 @@ export const RiderActiveDeliveryPage: React.FC = () => {
   const [chatOpen, setChatOpen] = useState(false);
   const chat = useOrderChat(liveOrderId, 'rider', !!liveOrderId, chatOpen);
   const [gpsState, setGpsState] = useState<'idle' | 'sharing' | 'denied' | 'unsupported'>('idle');
+  const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
   useEffect(() => {
     if (!liveOrderId) return;
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGpsState('unsupported');
-      return;
-    }
     let lastSent = 0;
-    const watchId = navigator.geolocation.watchPosition(
-      pos => {
-        setGpsState('sharing');
+    let lastShown = 0;
+    const stop = startRiderGps(
+      fix => {
         const now = Date.now();
-        if (now - lastSent < 8000) return; // at most one write every 8s
+        if (now - lastShown > 1500) {
+          lastShown = now;
+          setMyPos({ lat: fix.lat, lng: fix.lng });
+        }
+        if (now - lastSent < 6000) return; // at most one write every 6s
         lastSent = now;
-        pushRiderLocation(liveOrderId, pos.coords.latitude, pos.coords.longitude).catch(() => {});
+        pushRiderLocation(liveOrderId, fix.lat, fix.lng).catch(() => {});
       },
-      err => setGpsState(err.code === 1 ? 'denied' : 'idle'),
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+      setGpsState
     );
-    return () => navigator.geolocation.clearWatch(watchId);
+    return stop;
   }, [liveOrderId]);
 
   const celebrationModal = (
@@ -320,6 +321,7 @@ export const RiderActiveDeliveryPage: React.FC = () => {
             currentStep={activeDelivery.status}
             pickup={activeDelivery.pickup}
             dropoff={activeDelivery.dropoff}
+            riderLocation={myPos}
           />
         </div>
 

@@ -13,6 +13,7 @@ import { APP_MODE, IS_APP } from './appMode';
 import { AppHomePage } from './pages/AppHomePage';
 import { AppTopBar } from './components/app/AppTopBar';
 import { ReadyGate } from './components/app/ReadyGate';
+import { OfflineBanner } from './components/app/OfflineBanner';
 import { useSiteContact } from './services/siteSettings';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { IntroSplash } from './components/common/IntroSplash';
@@ -229,7 +230,7 @@ function AppShell() {
       {isCustomerApp && !hideCustomerChrome && <AppTopBar />}
 
       {/* Main Routing Flow */}
-      <main className="flex-1" style={isCustomerApp && !hideCustomerChrome ? { paddingBottom: 'calc(5.5rem + var(--sab))' } : undefined}>
+      <main className={`flex-1 ${isCustomerApp ? 'app-customer-main' : ''}`} style={isCustomerApp && !hideCustomerChrome ? { paddingBottom: 'calc(5.5rem + var(--sab))' } : undefined}>
         <Routes>
           {/* ================= PHASE 1 & 2 ROUTES ================= */}
           <Route
@@ -419,6 +420,7 @@ export default function App() {
                   <CartProvider>
                     <ScrollToTop />
                     <ReadyGate />
+                    {IS_APP && <OfflineBanner />}
                     <AppContent />
                     <IntroSplash />
                   </CartProvider>

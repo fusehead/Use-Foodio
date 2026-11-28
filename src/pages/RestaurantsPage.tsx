@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { IS_APP } from '../appMode';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { FoodioAPI } from '../services/api';
 import { categoriesData } from '../data/categories';
@@ -135,7 +136,7 @@ export const RestaurantsPage: React.FC = () => {
     <div className="min-h-screen bg-neutral-50/50 pt-24 pb-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Page Header */}
-        <div className="py-6 sm:py-8">
+        <div className={`py-6 sm:py-8 ${IS_APP ? 'hidden' : ''}`}>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#FF3B14] mb-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[#FF3B14]" />
             <span>Bangladesh Dining</span>
@@ -151,16 +152,16 @@ export const RestaurantsPage: React.FC = () => {
         </div>
 
         {/* Search & Location Bar */}
-        <div className="bg-white p-3 rounded-2xl border border-neutral-200 shadow-sm flex flex-col md:flex-row items-center gap-3 mb-6">
+        <div className={`bg-white p-3 rounded-2xl border border-neutral-200 shadow-sm gap-3 mb-6 ${IS_APP ? 'flex flex-wrap items-center !gap-2 !mb-5' : 'flex flex-col md:flex-row items-center'}`}>
           {/* Location Selector */}
-          <LocationSelector className="w-full md:w-64 shrink-0" />
+          <LocationSelector className={IS_APP ? 'order-2 flex-1 min-w-[9rem]' : 'w-full md:w-64 shrink-0'} />
 
           {/* Near me */}
           <button
             type="button"
             onClick={userCoords ? disableNearMe : enableNearMe}
             disabled={nearMeLoading}
-            className={`w-full md:w-auto shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-70 ${
+            className={`${IS_APP ? 'order-3 w-auto' : 'w-full md:w-auto'} shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-70 ${
               userCoords
                 ? 'bg-[#FF3B14] text-white shadow-xs shadow-[#FF3B14]/30'
                 : 'bg-white text-neutral-800 border border-neutral-200 hover:border-[#FF3B14] hover:text-[#FF3B14]'
@@ -172,7 +173,7 @@ export const RestaurantsPage: React.FC = () => {
           </button>
 
           {/* Search Input */}
-          <form onSubmit={handleSearchSubmit} className="relative flex-1 w-full">
+          <form onSubmit={handleSearchSubmit} className={`relative flex-1 w-full ${IS_APP ? 'order-1 basis-full' : ''}`}>
             <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-3.5 pointer-events-none" />
             <input
               type="text"
@@ -187,7 +188,7 @@ export const RestaurantsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setMobileFilterOpen(true)}
-            className="lg:hidden w-full md:w-auto flex items-center justify-center gap-2 px-4 py-2.5 bg-neutral-900 text-white rounded-xl text-xs font-bold cursor-pointer"
+            className={`lg:hidden ${IS_APP ? 'order-4 w-auto' : 'w-full md:w-auto'} flex items-center justify-center gap-2 px-4 py-2.5 bg-neutral-900 text-white rounded-xl text-xs font-bold cursor-pointer`}
           >
             <SlidersHorizontal className="w-4 h-4" />
             <span>Filters {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}</span>

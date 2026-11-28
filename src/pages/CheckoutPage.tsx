@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { IS_APP } from '../appMode';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useLocation } from '../context/LocationContext';
@@ -403,9 +404,9 @@ export const CheckoutPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-50/50 pt-20 pb-24">
+    <div className={`min-h-screen bg-neutral-50/50 pt-20 ${IS_APP ? 'pb-44' : 'pb-24'}`}>
       {/* Breadcrumb Navigation */}
-      <div className="bg-white border-b border-neutral-100 py-3">
+      <div className={`bg-white border-b border-neutral-100 py-3 ${IS_APP ? 'hidden' : ''}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <nav className="flex items-center gap-1.5 text-xs text-neutral-500 font-medium">
             <Link to="/" className="hover:text-neutral-900 transition-colors">
@@ -423,7 +424,7 @@ export const CheckoutPage: React.FC = () => {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
         <div className="py-4">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
+          <h1 className={`text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight ${IS_APP ? 'hidden' : ''}`}>
             Checkout & Delivery
           </h1>
           <p className="text-xs sm:text-sm text-neutral-500 mt-1">
@@ -437,7 +438,7 @@ export const CheckoutPage: React.FC = () => {
           </div>
         )}
 
-        <form onSubmit={handlePlaceOrder} className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <form id="checkout-form" onSubmit={handlePlaceOrder} className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left Column: Delivery Details & Payment (7 Cols) */}
           <div className="lg:col-span-7 space-y-6">
             {/* Delivery Address Card */}
@@ -730,6 +731,26 @@ export const CheckoutPage: React.FC = () => {
               </div>
             </div>
           </div>
+          {/* App: always-visible Place Order bar above the bottom navigation */}
+          {IS_APP && (
+            <div
+              className="fixed left-0 right-0 z-40 px-4 pt-2 pb-2 bg-white/95 backdrop-blur-md border-t border-neutral-200 lg:hidden"
+              style={{ bottom: 'calc(4.5rem + var(--sab))' }}
+            >
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={loading}
+                disabled={restaurantClosed}
+                icon={<ArrowRight className="w-4 h-4" />}
+                iconPosition="right"
+              >
+                Place Order — ৳{finalTotal}
+              </Button>
+            </div>
+          )}
         </form>
       </div>
     </div>

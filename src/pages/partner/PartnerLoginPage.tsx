@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { IS_APP } from '../../appMode';
+import { AuthHero } from '../../components/app/AuthHero';
 import { Link, useNavigate } from 'react-router-dom';
 import { usePartner } from '../../context/PartnerContext';
 import { Button } from '../../components/common/Button';
@@ -35,11 +37,12 @@ export const PartnerLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-neutral-50/60 pt-24 pb-20 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-3xl p-6 sm:p-10 border border-neutral-200/90 shadow-xl space-y-6">
+    <div className={IS_APP ? 'min-h-screen bg-gradient-to-b from-[#FF7A00] to-[#FF3B14] flex flex-col' : 'min-h-screen bg-neutral-50/60 pt-24 pb-20 flex items-center justify-center p-4'}>
+      {IS_APP && <AuthHero label="Restaurant Partner" />}
+      <div className={IS_APP ? 'w-full flex-1 bg-white rounded-t-[2rem] p-6 pb-32 space-y-6 shadow-[0_-8px_30px_rgba(0,0,0,0.12)]' : 'w-full max-w-md bg-white rounded-3xl p-6 sm:p-10 border border-neutral-200/90 shadow-xl space-y-6'}>
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <Link to="/" className="inline-block mb-1">
+          <Link to="/" className={`inline-block mb-1 ${IS_APP ? 'hidden' : ''}`}>
             <FoodioLogo size="md" showTagline={false} />
           </Link>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-100 text-[#FF3B14] text-[11px] font-extrabold uppercase tracking-wide">

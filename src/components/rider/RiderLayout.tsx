@@ -255,7 +255,7 @@ export const RiderLayout: React.FC<RiderLayoutProps> = ({ children }) => {
       {/* ================= MAIN COLUMN ================= */}
       <div className="flex-1 flex flex-col min-w-0 pb-24 lg:pb-8">
         {/* Topbar */}
-        <header className="sticky top-0 z-30 bg-white border-b border-neutral-200/90 h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between shadow-xs">
+        <header className="sticky top-0 z-30 bg-white border-b border-neutral-200/90 px-4 sm:px-6 lg:px-8 flex items-center justify-between shadow-xs" style={{ height: 'calc(4rem + var(--sat))', paddingTop: 'var(--sat)' }}>
           {/* Left: Mobile trigger & Status indicator */}
           <div className="flex items-center gap-3">
             <button

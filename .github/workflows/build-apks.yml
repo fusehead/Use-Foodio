@@ -31,6 +31,10 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Rider app - background location plugin (keeps GPS on with screen off)
+        if: matrix.app == 'rider'
+        run: npm install @capacitor-community/background-geolocation || echo "Plugin not installed - rider GPS will only work while the app is open"
+
       - name: Build web app (${{ matrix.app }})
         run: npm run build
 
@@ -51,12 +55,33 @@ jobs:
           for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS VIBRATE; do
             grep -q "android.permission.$P" $M || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" $M
           done
+          if [ "${{ matrix.app }}" = "rider" ]; then
+            for P in FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION ACCESS_BACKGROUND_LOCATION WAKE_LOCK; do
+              grep -q "android.permission.$P" $M || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" $M
+            done
+          fi
+
+      - name: Use fixed signing key and unique version (so the APK updates over the installed app)
+        run: |
+          mkdir -p ~/.android
+          cp android-res/debug.keystore ~/.android/debug.keystore
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
 
       - name: Build debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          if ! ./gradlew assembleDebug; then
+            if [ -d ../node_modules/@capacitor-community/background-geolocation ]; then
+              echo "Build failed with the background location plugin - retrying without it"
+              (cd .. && npm uninstall @capacitor-community/background-geolocation && npx cap sync android)
+              ./gradlew assembleDebug
+            else
+              exit 1
+            fi
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

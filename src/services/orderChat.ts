@@ -25,8 +25,8 @@ export interface ChatMessage {
 
 export const CHAT_MAX_LENGTH = 300;
 
-export const CUSTOMER_QUICK_REPLIES = ['Where are you now?', 'Please call me when you arrive', 'I am at the gate', 'Please leave it at the door'];
-export const RIDER_QUICK_REPLIES = ['I am on my way 🛵', 'I have arrived', 'Please come outside', 'Can you share a landmark?'];
+export const CUSTOMER_QUICK_REPLIES = ['Where are you now?', 'Please call me when you arrive', 'I am coming out now', 'I am at the gate', 'Please leave it at the door'];
+export const RIDER_QUICK_REPLIES = ['I am on my way 🛵', 'I am 5 minutes away', 'I have arrived', 'Please come outside', 'Can you share a landmark?', 'I cannot find the address, please call me'];
 
 export function subscribeChat(orderId: string, onData: (m: ChatMessage[]) => void, onError?: (e: any) => void): () => void {
   try {
@@ -65,6 +65,29 @@ export function chatErrorMessage(e: any): string {
   return 'Could not send. Check your internet connection and try again.';
 }
 
+/** Short buzz + soft beep when the other person writes (no sound file needed). */
+function alertIncoming(playSound: boolean) {
+  try { navigator.vibrate?.([120, 60, 120]); } catch { /* not supported */ }
+  if (!playSound) return;
+  try {
+    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.4);
+    setTimeout(() => ctx.close?.(), 600);
+  } catch { /* audio blocked */ }
+}
+
 const seenKey = (role: ChatRole, orderId: string) => `foodio_chat_seen_${role}_${orderId}`;
 const readSeen = (role: ChatRole, orderId: string): number => {
   try {
@@ -91,9 +114,18 @@ export function useOrderChat(orderId: string | undefined, role: ChatRole, enable
       return;
     }
     setSeenAt(readSeen(role, orderId));
+    let firstSnapshot = true;
+    let knownIds = new Set<string>();
     return subscribeChat(
       orderId,
       m => {
+        // buzz for messages that arrive after the first load and were written by the other person
+        if (!firstSnapshot) {
+          const fresh = m.filter(x => !knownIds.has(x.id) && x.senderRole !== role);
+          if (fresh.length) alertIncoming(!openRef.current);
+        }
+        firstSnapshot = false;
+        knownIds = new Set(m.map(x => x.id));
         setMessages(m);
         setError(null);
       },

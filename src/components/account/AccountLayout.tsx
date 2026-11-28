@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { IS_APP } from '../../appMode';
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -11,6 +12,7 @@ import {
   LogOut,
   ChevronRight,
   ShieldCheck,
+  Phone,
 } from 'lucide-react';
 
 interface AccountLayoutProps {
@@ -55,6 +57,70 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({ children }) => {
     logout();
     navigate('/');
   };
+
+  const isRoot = location.pathname === '/account' || location.pathname === '/account/';
+
+  // ---------- Android app: profile header + settings-style menu ----------
+  if (IS_APP) {
+    const menu = navItems.filter(i => i.path !== '/account');
+    return (
+      <div className="min-h-screen bg-neutral-50 pb-24" style={isRoot ? undefined : { paddingTop: 'calc(var(--sat) + 4.5rem)' }}>
+        {isRoot && (
+          <div
+            className="bg-gradient-to-br from-[#FF7A00] to-[#FF3B14] rounded-b-[2rem] px-4 pb-7 shadow-lg shadow-orange-500/20"
+            style={{ paddingTop: 'calc(var(--sat) + 20px)' }}
+          >
+            <div className="flex items-center gap-3.5">
+              <img
+                src={user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}
+                alt={user.name}
+                className="w-16 h-16 rounded-full object-cover border-[3px] border-white/80 shadow-md"
+              />
+              <div className="min-w-0 text-white">
+                <h2 className="text-xl font-extrabold truncate">{user.name}</h2>
+                <p className="text-xs text-white/85 truncate">{user.email}</p>
+                {user.phone && (
+                  <p className="text-xs text-white/85 flex items-center gap-1 mt-0.5">
+                    <Phone className="w-3 h-3" /> {user.phone}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="px-4 mt-5 space-y-5">
+          {isRoot && (
+            <nav className="bg-white rounded-3xl border border-neutral-100 shadow-sm overflow-hidden divide-y divide-neutral-100">
+              {menu.map(item => (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  className="flex items-center gap-3 px-4 py-3.5 active:bg-neutral-50"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-orange-50 text-[#FF3B14] flex items-center justify-center">{item.icon}</span>
+                  <span className="flex-1 text-sm font-bold text-neutral-900">{item.label}</span>
+                  <ChevronRight className="w-4 h-4 text-neutral-400" />
+                </NavLink>
+              ))}
+            </nav>
+          )}
+
+          <section className="min-w-0">{children}</section>
+
+          {isRoot && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-white border border-rose-100 text-rose-600 font-extrabold text-sm shadow-sm active:bg-rose-50"
+            >
+              <LogOut className="w-4 h-4" /> Log out
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-neutral-50/60 pt-20 pb-24">

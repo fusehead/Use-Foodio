@@ -7,6 +7,7 @@ import { FoodQuickViewModal } from '../components/food/FoodQuickViewModal';
 import { RestaurantDetailSkeleton } from '../components/common/Skeleton';
 import { EmptyState } from '../components/common/EmptyState';
 import { useFavorites } from '../context/FavoritesContext';
+import { IS_APP } from '../appMode';
 import {
   Star,
   Clock,
@@ -117,9 +118,9 @@ export const RestaurantDetailPage: React.FC = () => {
   const favorited = isFavorite(restaurant.id);
 
   return (
-    <div className="min-h-screen bg-neutral-50/40 pt-20 pb-24">
+    <div className={`min-h-screen bg-neutral-50/40 pb-24 ${IS_APP ? 'pt-0' : 'pt-20'}`}>
       {/* Breadcrumb Navigation */}
-      <div className="bg-white border-b border-neutral-100 py-3">
+      <div className={`bg-white border-b border-neutral-100 py-3 ${IS_APP ? 'hidden' : ''}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <nav className="flex items-center gap-1.5 text-xs text-neutral-500 font-medium">
             <Link to="/" className="hover:text-neutral-900 transition-colors">
@@ -135,11 +136,11 @@ export const RestaurantDetailPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+      <div className={IS_APP ? 'mx-auto' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6'}>
         {/* Restaurant Hero Card */}
-        <div className="bg-white rounded-3xl overflow-hidden border border-neutral-200/80 shadow-sm">
+        <div className={IS_APP ? 'bg-white rounded-b-[2rem] overflow-hidden shadow-md' : 'bg-white rounded-3xl overflow-hidden border border-neutral-200/80 shadow-sm'}>
           {/* Cover Image */}
-          <div className="relative h-60 sm:h-80 w-full overflow-hidden bg-neutral-900">
+          <div className={`relative w-full overflow-hidden bg-neutral-900 ${IS_APP ? 'h-80' : 'h-60 sm:h-80'}`}>
             <img
               src={restaurant.image}
               alt={restaurant.name}
@@ -148,7 +149,7 @@ export const RestaurantDetailPage: React.FC = () => {
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
 
             {/* Quick Actions (Favorite & Share) on top right of cover */}
-            <div className="absolute top-4 right-4 flex items-center gap-2 z-10">
+            <div className="absolute top-4 right-4 flex items-center gap-2 z-10" style={IS_APP ? { top: 'calc(var(--sat) + 12px)' } : undefined}>
               <button
                 type="button"
                 onClick={() => toggleFavorite(restaurant.id)}
@@ -266,7 +267,7 @@ export const RestaurantDetailPage: React.FC = () => {
         </div>
 
         {/* Two-Column Section: Menu on left/center, Info Sidebar on right */}
-        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className={`grid grid-cols-1 lg:grid-cols-12 gap-8 items-start ${IS_APP ? 'mt-5 px-4' : 'mt-8'}`}>
           {/* Left Column: Menu Search & Items (8 Cols) */}
           <div className="lg:col-span-8 space-y-6">
             {/* Menu Header & Search Bar */}
