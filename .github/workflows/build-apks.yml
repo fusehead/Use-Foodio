@@ -64,7 +64,12 @@ jobs:
       - name: Use fixed signing key and unique version (so the APK updates over the installed app)
         run: |
           mkdir -p ~/.android
-          cp android-res/debug.keystore ~/.android/debug.keystore
+          if [ -f android-res/debug.keystore ]; then
+            cp android-res/debug.keystore ~/.android/debug.keystore
+          else
+            echo "android-res/debug.keystore missing - generating a temporary one (APK will NOT update over an installed app)"
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
           sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" android/app/build.gradle
           sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
