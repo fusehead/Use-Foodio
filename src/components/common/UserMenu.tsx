@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Avatar } from './Avatar';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -71,11 +72,7 @@ export const UserMenu: React.FC = () => {
         aria-haspopup="true"
         aria-expanded={isOpen}
       >
-        <img
-          src={user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}
-          alt={user.name}
-          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover border border-neutral-200 shrink-0"
-        />
+        <Avatar user={user} className="w-7 h-7 sm:w-8 sm:h-8 rounded-full  border border-neutral-200 shrink-0" />
         <div className="hidden md:block text-left text-xs">
           <div className="font-bold text-neutral-900 truncate max-w-[100px] leading-tight">
             {user.name.split(' ')[0]}

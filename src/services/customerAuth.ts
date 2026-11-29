@@ -20,7 +20,9 @@ import {
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import type { User } from '../types';
+import { hasRealAvatar } from '../components/common/Avatar';
 
+// (old stock photo, no longer given to anyone)
 const DEFAULT_AVATAR =
   'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80';
 
@@ -108,7 +110,7 @@ export async function loadOrCreateProfile(fb: FbUser, extras: Partial<User> = {}
     name: data?.name || extras.name || fb.displayName || (fb.email ? fb.email.split('@')[0] : 'Customer'),
     email: data?.email || extras.email || fb.email || '',
     phone: data?.phone || extras.phone || '',
-    avatar: data?.avatar || fb.photoURL || DEFAULT_AVATAR,
+    avatar: hasRealAvatar(data?.avatar) ? data.avatar : fb.photoURL || '',
     preferences: data?.preferences || defaultPreferences,
   };
 
@@ -164,7 +166,7 @@ export async function signUpWithEmail(name: string, email: string, phone: string
     name: fullName,
     email: email.trim().toLowerCase(),
     phone: cleanPhone,
-    avatar: DEFAULT_AVATAR,
+    avatar: '',
     preferences: defaultPreferences,
   };
   try {

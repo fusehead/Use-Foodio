@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { Avatar, hasRealAvatar } from '../../components/common/Avatar';
+import { fileToAvatarDataUrl } from '../../utils/avatarImage';
 import { AccountLayout } from '../../components/account/AccountLayout';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
@@ -18,6 +20,28 @@ export const ProfilePage: React.FC = () => {
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [passData, setPassData] = useState({ current: '', newPass: '', confirm: '' });
   const [passSuccess, setPassSuccess] = useState(false);
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handlePhotoPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow picking the same photo again
+    if (!file) return;
+    setPhotoBusy(true);
+    setPhotoMsg(null);
+    try {
+      const dataUrl = await fileToAvatarDataUrl(file);
+      updateProfile({ avatar: dataUrl });
+      setPhotoMsg({ ok: true, text: 'Profile photo updated.' });
+    } catch (err: any) {
+      setPhotoMsg({ ok: false, text: err?.message || 'Could not update the photo.' });
+    } finally {
+      setPhotoBusy(false);
+      setTimeout(() => setPhotoMsg(null), 4000);
+    }
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,27 +85,43 @@ export const ProfilePage: React.FC = () => {
         <form onSubmit={handleSave} className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs space-y-6">
           {/* Avatar Header */}
           <div className="flex items-center gap-5 pb-6 border-b border-neutral-100">
-            <div className="relative group cursor-pointer">
-              <img
-                src={user?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'}
-                alt={user?.name}
-                className="w-20 h-20 rounded-3xl object-cover border-2 border-neutral-200 shadow-sm"
-              />
+            <div className="relative group cursor-pointer" onClick={() => fileRef.current?.click()}>
+              <Avatar user={user} className="w-20 h-20 rounded-3xl border-2 border-neutral-200 shadow-sm text-3xl" />
               <div className="absolute inset-0 bg-black/40 rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
                 <Camera className="w-5 h-5" />
               </div>
+              <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#FF3B14] text-white border-2 border-white shadow flex items-center justify-center">
+                <Camera className="w-3.5 h-3.5" />
+              </span>
             </div>
+
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoPicked} />
 
             <div>
               <h3 className="font-bold text-base text-neutral-900">{user?.name}</h3>
               <p className="text-xs text-neutral-400">Bangladesh</p>
-              <button
-                type="button"
-                onClick={() => alert('Photo upload is simulated in demo mode.')}
-                className="mt-2 text-xs font-semibold text-[#FF3B14] hover:underline"
-              >
-                Change Profile Photo
-              </button>
+              <div className="mt-2 flex items-center gap-4">
+                <button
+                  type="button"
+                  disabled={photoBusy}
+                  onClick={() => fileRef.current?.click()}
+                  className="text-xs font-semibold text-[#FF3B14] hover:underline disabled:opacity-60"
+                >
+                  {photoBusy ? 'Uploading…' : hasRealAvatar(user?.avatar) ? 'Change photo' : 'Add profile photo'}
+                </button>
+                {hasRealAvatar(user?.avatar) && (
+                  <button
+                    type="button"
+                    onClick={() => updateProfile({ avatar: '' })}
+                    className="text-xs font-semibold text-neutral-400 hover:text-rose-600"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              {photoMsg && (
+                <p className={`mt-1.5 text-xs font-semibold ${photoMsg.ok ? 'text-emerald-600' : 'text-rose-600'}`}>{photoMsg.text}</p>
+              )}
             </div>
           </div>
 

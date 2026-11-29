@@ -424,15 +424,20 @@ export const AdminOrderDetailPage: React.FC = () => {
               <p className="text-xs text-neutral-400 mt-1">{callModal.target}</p>
               <p className="text-sm font-mono font-bold text-emerald-400 mt-0.5">{callModal.phone}</p>
             </div>
-            <p className="text-[11px] text-neutral-500">
-              Demo telecommunication gateway simulation for Bangladesh dispatch operations.
-            </p>
+            {callModal.phone && (
+              <a
+                href={`tel:${callModal.phone}`}
+                className="block w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold text-center"
+              >
+                Call now
+              </a>
+            )}
             <button
               type="button"
               onClick={() => setCallModal({ open: false, target: '', phone: '' })}
               className="w-full py-2 bg-neutral-800 hover:bg-neutral-750 text-white rounded-xl text-xs font-bold"
             >
-              End Call
+              Close
             </button>
           </div>
         </div>

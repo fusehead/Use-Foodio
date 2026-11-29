@@ -54,8 +54,12 @@ export const AdminCustomerDetailPage: React.FC = () => {
   }
 
   // Customer's order history from admin orders
+  // (match by account id, or by phone ONLY when both sides really have one - empty phones must never match)
+  const digits = (v?: string) => (v || '').replace(/\D/g, '').slice(-10);
   const customerOrders = orders.filter(
-    o => o.customer.id === customer.id || o.customer.phone === customer.phone
+    o =>
+      o.customer.id === customer.id ||
+      (digits(customer.phone).length >= 10 && digits(o.customer.phone) === digits(customer.phone))
   );
 
   const handleStatusChange = (status: 'Active' | 'Inactive' | 'Suspended') => {

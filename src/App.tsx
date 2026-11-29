@@ -14,6 +14,7 @@ import { AppHomePage } from './pages/AppHomePage';
 import { AppTopBar } from './components/app/AppTopBar';
 import { ReadyGate } from './components/app/ReadyGate';
 import { OfflineBanner } from './components/app/OfflineBanner';
+import { BackButtonHandler } from './components/app/BackButtonHandler';
 import { useSiteContact } from './services/siteSettings';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { IntroSplash } from './components/common/IntroSplash';
@@ -421,6 +422,7 @@ export default function App() {
                     <ScrollToTop />
                     <ReadyGate />
                     {IS_APP && <OfflineBanner />}
+                    {IS_APP && <BackButtonHandler />}
                     <AppContent />
                     <IntroSplash />
                   </CartProvider>

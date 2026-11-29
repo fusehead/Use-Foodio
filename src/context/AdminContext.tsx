@@ -315,12 +315,17 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return saved ? JSON.parse(saved) : initialRiderApplications;
   });
 
+  // Customers are real sign-ups stored in Firebase (see `cloudCustomers` below). Older versions kept demo customers
+  // in this browser: they are wiped here so no demo person ever shows up in the admin panel again.
   const [customers, setCustomers] = useState<AdminCustomer[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_customers');
-    return saved ? JSON.parse(saved) : initialCustomers;
+    try {
+      localStorage.removeItem('foodio_admin_customers');
+    } catch {
+      /* ignore */
+    }
+    return [];
   });
 
-  // Real customer accounts live in Firestore (users/{uid}); the admin sees them live.
   const [cloudCustomers, setCloudCustomers] = useState<CustomerRecord[]>([]);
   // Listing customers needs the admin sign-in, so (re)start the listener once the admin is signed in
   // (a listener started on the login page is refused by the rules and would stay dead until a page reload).
@@ -409,7 +414,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [riderApplications]);
 
   useEffect(() => {
-    localStorage.setItem('foodio_admin_customers', JSON.stringify(customers));
   }, [customers]);
 
   useEffect(() => {
@@ -1026,6 +1030,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Simulation Methods for Demo Mode
   const simulateNewOrder = () => {
+    // Demo order injection is disabled: the admin panel only shows real orders from Firebase.
+    if (customers.length === 0 || restaurants.length === 0) return;
     const orderNum = `FD-${Math.floor(1030 + Math.random() * 500)}`;
     const randomRest = restaurants[Math.floor(Math.random() * Math.min(restaurants.length, 5))];
     const randomCust = customers[Math.floor(Math.random() * Math.min(customers.length, 5))];
@@ -1359,8 +1365,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       })
       .sort((a: any, b: any) => b._createdAt - a._createdAt);
     const cloudIds = new Set(fromCloud.map(c => c.id));
-    return [...fromCloud, ...customers.filter(c => !cloudIds.has(c.id))];
-  }, [cloudCustomers, customers, orders]);
+    void cloudIds;
+    return fromCloud; // real customers only
+  }, [cloudCustomers, orders]);
 
   const getCustomerById = (id: string) => allCustomers.find(c => c.id === id);
   const getDeliveryById = (id: string) => deliveries.find(d => d.id === id || d.deliveryNumber === id);

@@ -4,6 +4,7 @@ import { AccountLayout } from '../../components/account/AccountLayout';
 import { useAuth } from '../../context/AuthContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { useCart } from '../../context/CartContext';
+import { getStoredRestaurants } from '../../services/restaurantStorage';
 import { Button } from '../../components/common/Button';
 import { IS_APP } from '../../appMode';
 import {
@@ -21,6 +22,8 @@ import {
 export const AccountOverviewPage: React.FC = () => {
   const { user, orders, activeOrder, addresses } = useAuth();
   const { favorites } = useFavorites();
+  // count only restaurants that still exist
+  const favoriteCount = favorites.filter(id => getStoredRestaurants().some(r => r.id === id)).length;
   const { addToCart, setIsCartOpen } = useCart();
   const navigate = useNavigate();
 
@@ -79,7 +82,7 @@ export const AccountOverviewPage: React.FC = () => {
                 <Heart className="w-4 h-4" />
               </div>
               <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">
-                {favorites.length}
+                {favoriteCount}
               </div>
               <div className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wide">
                 Favorites

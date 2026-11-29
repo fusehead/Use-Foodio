@@ -1,4 +1,5 @@
 import React from 'react';
+import { Avatar } from '../common/Avatar';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { IS_APP } from '../../appMode';
@@ -71,11 +72,7 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({ children }) => {
             style={{ paddingTop: 'calc(var(--sat) + 20px)' }}
           >
             <div className="flex items-center gap-3.5">
-              <img
-                src={user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}
-                alt={user.name}
-                className="w-16 h-16 rounded-full object-cover border-[3px] border-white/80 shadow-md"
-              />
+              <Avatar user={user} className="w-16 h-16 rounded-full  border-[3px] border-white/80 shadow-md" />
               <div className="min-w-0 text-white">
                 <h2 className="text-xl font-extrabold truncate">{user.name}</h2>
                 <p className="text-xs text-white/85 truncate">{user.email}</p>
@@ -141,11 +138,7 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({ children }) => {
         {/* Mobile Header Card */}
         <div className="lg:hidden bg-white rounded-3xl p-5 border border-neutral-200 shadow-xs mb-6">
           <div className="flex items-center gap-3">
-            <img
-              src={user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}
-              alt={user.name}
-              className="w-14 h-14 rounded-2xl object-cover border border-neutral-100 shadow-xs"
-            />
+            <Avatar user={user} className="w-14 h-14 rounded-2xl  border border-neutral-100 shadow-xs" />
             <div className="flex-1 min-w-0">
               <h2 className="text-base font-bold text-neutral-900 truncate">{user.name}</h2>
               <div className="text-xs text-neutral-500 truncate">{user.email || user.phone}</div>
@@ -184,11 +177,7 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({ children }) => {
           <aside className="hidden lg:block lg:col-span-3 bg-white rounded-3xl border border-neutral-200/90 p-5 shadow-xs sticky top-24 space-y-6">
             {/* User Profile Card */}
             <div className="flex items-center gap-3 pb-5 border-b border-neutral-100">
-              <img
-                src={user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}
-                alt={user.name}
-                className="w-12 h-12 rounded-2xl object-cover border border-neutral-100 shadow-xs shrink-0"
-              />
+              <Avatar user={user} className="w-12 h-12 rounded-2xl  border border-neutral-100 shadow-xs shrink-0" />
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-neutral-900 truncate">{user.name}</h3>
                 <p className="text-[11px] text-neutral-400 truncate">{user.email || user.phone}</p>

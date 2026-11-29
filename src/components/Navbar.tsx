@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Avatar } from './common/Avatar';
 import { Link, useLocation as useRouteLocation } from 'react-router-dom';
 import { FoodioLogo } from './common/FoodioLogo';
 import { Button } from './common/Button';
@@ -152,11 +153,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     aria-label="User Account Menu"
                     aria-expanded={userDropdownOpen}
                   >
-                    <img
-                      src={user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}
-                      alt=""
-                      className="w-6 h-6 rounded-full object-cover border border-neutral-200"
-                    />
+                    <Avatar user={user} className="w-6 h-6 rounded-full  border border-neutral-200" />
                     <span className="max-w-[100px] truncate">{user.name.split(' ')[0]}</span>
                     <ChevronDown className={`w-3.5 h-3.5 text-neutral-400 transition-transform ${userDropdownOpen ? 'rotate-180' : ''}`} />
                   </button>
@@ -267,11 +264,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex items-center gap-2.5"
                 >
-                  <img
-                    src={user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}
-                    alt=""
-                    className="w-9 h-9 rounded-full object-cover border border-neutral-200"
-                  />
+                  <Avatar user={user} className="w-9 h-9 rounded-full  border border-neutral-200" />
                   <div>
                     <div className="text-xs font-bold text-neutral-900">{user.name}</div>
                     <div className="text-[11px] text-[#FF3B14] font-medium">View Account →</div>
