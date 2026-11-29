@@ -207,8 +207,9 @@ async function signInWithGoogleNative(): Promise<User> {
   } catch (e: any) {
     const msg = String(e?.message || e || '');
     console.warn('Native Google sign-in failed:', e);
-    if (/cancel|12501|dismiss|user_cancel/i.test(msg)) throw new Error('Google sign-in was cancelled.');
-    throw new Error('Google sign-in could not start. Please try again, or use email/phone + password.');
+    const detail = msg ? ` (${msg.slice(0, 120)})` : '';
+    if (/cancel|12501|dismiss|user_cancel/i.test(msg)) throw new Error(`Google sign-in was cancelled.${detail}`);
+    throw new Error(`Google sign-in could not start.${detail} Please try again, or use email/phone + password.`);
   }
   const idToken: string | undefined = result?.credential?.idToken;
   if (!idToken) throw new Error('Google sign-in failed. Please try again.');

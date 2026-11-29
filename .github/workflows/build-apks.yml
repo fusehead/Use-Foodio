@@ -58,6 +58,13 @@ jobs:
       - name: Create Android project and sync
         run: |
           npx cap add android
+          # Google sign-in (customer app): the plugin only includes the Google libraries when this flag is set
+          if [ "${{ matrix.app }}" = "customer" ]; then
+            if ! grep -q "rgcfaIncludeGoogle" android/variables.gradle; then
+              sed -i '0,/ext *{/s//ext {\n    rgcfaIncludeGoogle = true/' android/variables.gradle
+            fi
+            grep -n "rgcfaIncludeGoogle" android/variables.gradle
+          fi
           npx cap sync android
 
       - name: Apply Foodio app icon and splash
