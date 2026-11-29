@@ -20,7 +20,7 @@ interface RowProps {
   approx?: boolean;
 }
 
-const ExploreRow: React.FC<RowProps> = ({ r, distanceKm, approx }) => {
+export const ExploreRow: React.FC<RowProps> = ({ r, distanceKm, approx }) => {
   const { isFavorite, toggleFavorite } = useFavorites();
   const fav = isFavorite(r.id);
   return (

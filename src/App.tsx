@@ -13,6 +13,8 @@ import { APP_MODE, IS_APP } from './appMode';
 import { AppHomePage } from './pages/AppHomePage';
 import { AppExplorePage } from './pages/AppExplorePage';
 import { AppOffersPage } from './pages/AppOffersPage';
+import { AppSearchPage } from './pages/AppSearchPage';
+import { DebugRestaurantsPage } from './pages/DebugRestaurantsPage';
 import { AppTopBar } from './components/app/AppTopBar';
 import { ReadyGate } from './components/app/ReadyGate';
 import { OfflineBanner } from './components/app/OfflineBanner';
@@ -258,7 +260,8 @@ function AppShell() {
           <Route path="/restaurants" element={isCustomerApp ? <AppExplorePage /> : <RestaurantsPage />} />
           <Route path="/restaurants/:id" element={<RestaurantDetailPage />} />
           <Route path="/categories/:category" element={<CategoryPage />} />
-          <Route path="/search" element={<SearchPage />} />
+          <Route path="/search" element={isCustomerApp ? <AppSearchPage /> : <SearchPage />} />
+          <Route path="/debug-restaurants" element={<DebugRestaurantsPage />} />
           <Route path="/offers" element={isCustomerApp ? <AppOffersPage /> : <OffersPage />} />
           <Route path="/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/terms" element={<TermsPage />} />
