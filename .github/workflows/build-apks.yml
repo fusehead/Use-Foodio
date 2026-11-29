@@ -35,6 +35,23 @@ jobs:
         if: matrix.app == 'rider'
         run: npm install @capacitor-community/background-geolocation || echo "Plugin not installed - rider GPS will only work while the app is open"
 
+      - name: Native plugins (Google sign-in + push notifications)
+        run: |
+          case "${{ matrix.app }}" in
+            customer) PKG=com.mabc.foodio ;;
+            restaurant) PKG=com.mabc.foodio.restaurant ;;
+            rider) PKG=com.mabc.foodio.rider ;;
+          esac
+          HAS_GS=false
+          if [ -f android-res/google-services.json ] && grep -Eq "\"package_name\": *\"$PKG\"" android-res/google-services.json; then HAS_GS=true; fi
+          if [ "${{ matrix.app }}" = "customer" ]; then
+            npm install @capacitor-firebase/authentication@^8 @capacitor-firebase/messaging@^8
+          elif [ "$HAS_GS" = "true" ]; then
+            npm install @capacitor-firebase/messaging@^8
+          else
+            echo "No google-services.json entry for $PKG - push notifications are skipped for this app"
+          fi
+
       - name: Build web app (${{ matrix.app }})
         run: npm run build
 
@@ -48,6 +65,30 @@ jobs:
           RES=android/app/src/main/res
           cp -r android-res/mipmap-* $RES/
           find $RES -name splash.png -exec cp android-res/splash.png {} \;
+          # small white status-bar icon + colour for push notifications
+          cp -r android-res/notif-res/* $RES/
+
+      - name: Add google-services.json (only if it has this app's package)
+        run: |
+          case "${{ matrix.app }}" in
+            customer) PKG=com.mabc.foodio ;;
+            restaurant) PKG=com.mabc.foodio.restaurant ;;
+            rider) PKG=com.mabc.foodio.rider ;;
+          esac
+          if [ -f android-res/google-services.json ] && grep -Eq "\"package_name\": *\"$PKG\"" android-res/google-services.json; then
+            cp android-res/google-services.json android/app/google-services.json
+            echo "google-services.json added for $PKG"
+          else
+            echo "No google-services.json entry for $PKG - skipping"
+          fi
+
+      - name: Push notification icon, colour and channel (AndroidManifest)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          if ! grep -q "default_notification_icon" $M; then
+            sed -i 's#</application>#        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_foodio" />\n        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/foodio_notif_color" />\n        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="foodio_default" />\n    </application>#' $M
+          fi
+          grep -n "default_notification" $M
 
       - name: Add Android permissions (location, notifications)
         run: |

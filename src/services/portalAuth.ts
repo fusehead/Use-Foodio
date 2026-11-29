@@ -21,6 +21,7 @@
  *    and login keys are moved to it. The old Auth user is left behind with no profile, so it is
  *    useless; it can be deleted any time in Firebase Console -> Authentication.
  */
+import { unregisterPush } from './pushNotifications';
 import { initializeApp, getApps } from 'firebase/app';
 import {
   getAuth,
@@ -401,7 +402,10 @@ export async function portalSignIn(role: PortalRole, identifier: string, passwor
 
 /** Sign out only if the signed-in Firebase user belongs to this portal (never kicks out an admin/customer). */
 export async function portalSignOut(role: PortalRole): Promise<void> {
-  if (portalRoleOfUser(auth.currentUser) === role) await signOut(auth);
+  if (portalRoleOfUser(auth.currentUser) === role) {
+    await unregisterPush().catch(() => {}); // while still signed in (Firestore rules)
+    await signOut(auth);
+  }
 }
 
 /** Calls back with the signed-in portal profile (or null) now and whenever the session changes. */

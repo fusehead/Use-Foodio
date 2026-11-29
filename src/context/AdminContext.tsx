@@ -1,3 +1,4 @@
+import { queuePush } from '../services/pushBroadcast';
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../services/firebase';
@@ -1000,13 +1001,39 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Notifications
   const sendPlatformNotification = (notif: Omit<AdminPlatformNotification, 'id' | 'sentAt' | 'status'>) => {
+    const isScheduled = notif.scheduledFor !== 'Immediate';
     const newNotif: AdminPlatformNotification = {
       ...notif,
       id: `NOTIF-${Date.now().toString().slice(-4)}`,
-      sentAt: 'Just now',
-      status: 'Sent',
+      sentAt: isScheduled ? undefined : 'Just now',
+      status: isScheduled ? 'Scheduled' : 'Sent',
     };
     setNotifications(prev => [newNotif, ...prev]);
+
+    // Real push notification on the phones (queued in Firestore, sent by push-worker)
+    const t = notif.recipientType;
+    const app = t.includes('Customer') ? 'customer' : t.includes('Restaurant') ? 'restaurant' : 'rider';
+    const isOne = t.startsWith('Specific');
+    if (isOne && !notif.recipientId) {
+      window.alert('Please choose who should receive this notification.');
+    } else {
+      const sendAt = isScheduled ? new Date(notif.scheduledFor).getTime() || Date.now() : Date.now();
+      queuePush({
+        title: notif.title,
+        message: notif.message,
+        type: notif.type,
+        app,
+        audience: isOne ? 'one' : 'all',
+        targetId: isOne ? notif.recipientId : undefined,
+        targetName: notif.recipientName,
+        link: notif.link,
+        sendAt,
+        createdBy: currentAdmin.name,
+      }).catch(err => {
+        console.warn('Could not queue push notification:', err);
+        window.alert('The push notification could not be queued. Make sure you are signed in as admin and the new firestore.rules are published.');
+      });
+    }
     addLog('Sent Broadcast Notification', 'Settings', newNotif.id, newNotif.title, `Target: ${newNotif.recipientType} (${newNotif.type})`);
   };
 

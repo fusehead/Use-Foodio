@@ -33,4 +33,8 @@ npm run dev
 - Apps use the SAME Firestore/Auth project (`foodio-app-28dd2`) via `firebase-applet-config.json`.
 - Firebase Console -> Authentication -> Settings -> Authorized domains: add `localhost` (the APK runs on https://localhost).
 - GitHub repo -> Settings -> Secrets -> Actions: add `VITE_GOOGLE_MAPS_API_KEY` and `VITE_BARIKOI_API_KEY`.
-- Google sign-in is disabled inside the APK (WebView limitation); email/phone + password works.
+- Google sign-in in the customer APK uses the native plugin `@capacitor-firebase/authentication` (installed by the workflow for the customer build only).
+  It needs: Firebase Console -> Authentication -> Sign-in method -> **Google enabled**, and the debug keystore **SHA-1** added to the Android app
+  (Project settings -> Your apps -> com.mabc.foodio -> Add fingerprint), then re-download `google-services.json` into `android-res/`.
+  Debug keystore SHA-1: `F7:42:B0:B9:C7:FF:70:47:E0:3E:ED:45:2C:3A:C0:50:D6:DD:76:E4`
+- Restaurant and rider apps: register `com.mabc.foodio.restaurant` and `com.mabc.foodio.rider` in Firebase too, then use the combined `google-services.json`.

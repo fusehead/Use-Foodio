@@ -6,6 +6,8 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
+    // older phones / WebViews: compile to syntax they understand
+    build: { target: 'es2018' },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

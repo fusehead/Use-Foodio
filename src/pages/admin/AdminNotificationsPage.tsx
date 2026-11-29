@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAdmin } from '../../context/AdminContext';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import {
@@ -18,6 +18,40 @@ import {
   Volume2,
 } from 'lucide-react';
 import { AdminPlatformNotification } from '../../types/admin';
+import { countDevices } from '../../services/pushBroadcast';
+
+// Pages a notification can open when tapped (in-app paths only)
+const LINK_OPTIONS: Record<'customer' | 'restaurant' | 'rider', { value: string; label: string }[]> = {
+  customer: [
+    { value: '', label: 'Just open the app' },
+    { value: '/offers', label: 'Offers' },
+    { value: '/restaurants', label: 'Restaurants list' },
+    { value: '/account/orders', label: 'My orders' },
+  ],
+  restaurant: [
+    { value: '', label: 'Just open the app' },
+    { value: '/partner/orders', label: 'Orders' },
+    { value: '/partner/menu', label: 'Menu' },
+    { value: '/partner/earnings', label: 'Earnings' },
+    { value: '/partner/notifications', label: 'Notifications' },
+  ],
+  rider: [
+    { value: '', label: 'Just open the app' },
+    { value: '/rider/deliveries', label: 'Deliveries' },
+    { value: '/rider/earnings', label: 'Earnings' },
+    { value: '/rider/notifications', label: 'Notifications' },
+  ],
+};
+const appOf = (t: string): 'customer' | 'restaurant' | 'rider' =>
+  t.includes('Customer') ? 'customer' : t.includes('Restaurant') ? 'restaurant' : 'rider';
+
+// default schedule = tomorrow 12:00 (local time), in the format <input type="datetime-local"> needs
+const defaultSchedule = () => {
+  const d = new Date(Date.now() + 24 * 3600 * 1000);
+  d.setHours(12, 0, 0, 0);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
 
 export const AdminNotificationsPage: React.FC = () => {
   const { notifications, sendPlatformNotification, restaurants, riders, customers } = useAdmin();
@@ -25,16 +59,25 @@ export const AdminNotificationsPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [recipientFilter, setRecipientFilter] = useState('ALL');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [devices, setDevices] = useState<{ customer: number | null; restaurant: number | null; rider: number | null }>({ customer: null, restaurant: null, rider: null });
+
+  useEffect(() => {
+    (['customer', 'restaurant', 'rider'] as const).forEach(a =>
+      countDevices(a).then(n => setDevices(prev => ({ ...prev, [a]: n }))).catch(() => {})
+    );
+  }, []);
 
   // Form state
   const [form, setForm] = useState({
     title: '',
     message: '',
     recipientType: 'All Customers' as AdminPlatformNotification['recipientType'],
+    recipientId: '',
     recipientName: '',
+    link: '',
     type: 'announcement' as AdminPlatformNotification['type'],
     scheduleType: 'IMMEDIATE' as 'IMMEDIATE' | 'SCHEDULED',
-    scheduledFor: '2026-03-05T12:00',
+    scheduledFor: defaultSchedule(),
   });
 
   const filtered = notifications.filter(n => {
@@ -49,12 +92,15 @@ export const AdminNotificationsPage: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim() || !form.message.trim()) return;
+    if (form.recipientType.startsWith('Specific') && !form.recipientId) return;
 
     sendPlatformNotification({
       title: form.title.trim(),
       message: form.message.trim(),
       recipientType: form.recipientType,
+      recipientId: form.recipientId || undefined,
       recipientName: form.recipientName || undefined,
+      link: form.link || undefined,
       type: form.type,
       scheduledFor: form.scheduleType === 'IMMEDIATE' ? 'Immediate' : form.scheduledFor,
     });
@@ -64,10 +110,12 @@ export const AdminNotificationsPage: React.FC = () => {
       title: '',
       message: '',
       recipientType: 'All Customers',
+      recipientId: '',
       recipientName: '',
+      link: '',
       type: 'announcement',
       scheduleType: 'IMMEDIATE',
-      scheduledFor: '2026-03-05T12:00',
+      scheduledFor: defaultSchedule(),
     });
   };
 
@@ -104,8 +152,8 @@ export const AdminNotificationsPage: React.FC = () => {
               <span className="text-[11px] font-bold uppercase tracking-wider">All Customers</span>
               <Users className="w-4 h-4 text-sky-400" />
             </div>
-            <p className="text-2xl font-black text-white">{customers.length * 100}+</p>
-            <span className="text-[10px] text-neutral-400">Targetable push app tokens</span>
+            <p className="text-2xl font-black text-white">{devices.customer === null ? '—' : devices.customer}</p>
+            <span className="text-[10px] text-neutral-400">Customer phones that can get push</span>
           </div>
 
           <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl">
@@ -114,7 +162,7 @@ export const AdminNotificationsPage: React.FC = () => {
               <Store className="w-4 h-4 text-[#FF3B14]" />
             </div>
             <p className="text-2xl font-black text-white">{restaurants.length}</p>
-            <span className="text-[10px] text-neutral-400">Kitchen tablet devices</span>
+            <span className="text-[10px] text-neutral-400">{devices.restaurant === null ? '—' : devices.restaurant} phones can get push</span>
           </div>
 
           <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl">
@@ -123,7 +171,7 @@ export const AdminNotificationsPage: React.FC = () => {
               <Bike className="w-4 h-4 text-emerald-400" />
             </div>
             <p className="text-2xl font-black text-white">{riders.length}</p>
-            <span className="text-[10px] text-neutral-400">Mobile app dispatch channels</span>
+            <span className="text-[10px] text-neutral-400">{devices.rider === null ? '—' : devices.rider} phones can get push</span>
           </div>
 
           <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl">
@@ -290,7 +338,7 @@ export const AdminNotificationsPage: React.FC = () => {
                     </label>
                     <select
                       value={form.recipientType}
-                      onChange={e => setForm(prev => ({ ...prev, recipientType: e.target.value as any }))}
+                      onChange={e => setForm(prev => ({ ...prev, recipientType: e.target.value as any, recipientId: '', recipientName: '', link: '' }))}
                       className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white focus:outline-none focus:border-[#FF3B14]"
                     >
                       <option value="All Customers">All Registered Customers</option>
@@ -322,18 +370,67 @@ export const AdminNotificationsPage: React.FC = () => {
                 {form.recipientType.startsWith('Specific') && (
                   <div>
                     <label className="text-[11px] font-bold text-neutral-300 block mb-1">
-                      Target Entity Name or Identifier
+                      {form.recipientType === 'Specific Customer' ? 'Select Customer' : form.recipientType === 'Specific Restaurant' ? 'Select Restaurant' : 'Select Rider'}
                     </label>
-                    <input
-                      type="text"
+                    <select
                       required
-                      placeholder="e.g. Sultan's Dine or Rider Kamrul Islam"
-                      value={form.recipientName}
-                      onChange={e => setForm(prev => ({ ...prev, recipientName: e.target.value }))}
+                      value={form.recipientId}
+                      onChange={e => {
+                        const id = e.target.value;
+                        let name = '';
+                        if (form.recipientType === 'Specific Customer') {
+                          const c = customers.find(x => x.id === id);
+                          name = c ? `${c.name} (${c.phone})` : '';
+                        } else if (form.recipientType === 'Specific Restaurant') {
+                          name = restaurants.find(x => x.id === id)?.name || '';
+                        } else {
+                          name = riders.find(x => x.id === id)?.name || '';
+                        }
+                        setForm(prev => ({ ...prev, recipientId: id, recipientName: name }));
+                      }}
                       className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white focus:outline-none focus:border-[#FF3B14]"
-                    />
+                    >
+                      <option value="">Choose...</option>
+                      {form.recipientType === 'Specific Customer' &&
+                        customers.map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} {c.phone ? `- ${c.phone}` : ''}
+                          </option>
+                        ))}
+                      {form.recipientType === 'Specific Restaurant' &&
+                        restaurants.map(r => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      {form.recipientType === 'Specific Rider' &&
+                        riders.map(r => (
+                          <option key={r.id} value={r.id}>
+                            {r.name} {r.phone ? `- ${r.phone}` : ''}
+                          </option>
+                        ))}
+                    </select>
                   </div>
                 )}
+
+                <div>
+                  <label className="text-[11px] font-bold text-neutral-300 block mb-1">When tapped, open</label>
+                  <select
+                    value={form.link}
+                    onChange={e => setForm(prev => ({ ...prev, link: e.target.value }))}
+                    className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white focus:outline-none focus:border-[#FF3B14]"
+                  >
+                    {LINK_OPTIONS[appOf(form.recipientType)].map(o => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <p className="text-[10px] text-neutral-500">
+                  A real push notification goes to the phones of the selected app, even when the app is closed. Users need the latest app build and must have logged in once.
+                </p>
 
                 <div>
                   <label className="text-[11px] font-bold text-neutral-300 block mb-1">

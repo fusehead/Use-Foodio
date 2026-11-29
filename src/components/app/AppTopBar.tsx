@@ -28,6 +28,8 @@ const TITLES: Array<[RegExp, string]> = [
 export const AppTopBar: React.FC = () => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  // Explore and Offers are bottom-tab screens with their own app-style header
+  if (/^\/(restaurants|offers)\/?$/.test(pathname)) return null;
   if (pathname === '/' || pathname === '/account' || pathname === '/account/' || pathname === '/login' || pathname === '/register') return null;
 
   // Restaurant page: the photo goes edge to edge, so only a floating back button

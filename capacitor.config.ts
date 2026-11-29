@@ -15,6 +15,13 @@ const config: CapacitorConfig = {
   appName: app.appName,
   webDir: 'dist',
   server: { androidScheme: 'https' },
+  plugins: {
+    // Native Google sign-in (customer app). skipNativeAuth: we sign in with the Firebase JS SDK using the Google ID token.
+    FirebaseAuthentication: {
+      skipNativeAuth: true,
+      providers: ['google.com'],
+    },
+  },
 };
 
 export default config;

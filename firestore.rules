@@ -359,5 +359,36 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
       allow update, delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
+
+    // ---------- Push notifications (FCM) ----------
+    // One document per phone, id = FCM token. Customers / partners / riders may only register or remove tokens for their OWN account.
+    // Only admin/staff can read them (device count in Admin -> Notifications). The push-worker uses the Admin SDK.
+    match /fcmTokens/{token} {
+      // customer tokens have no ownerId; restaurant/rider tokens must carry THEIR OWN restaurantId / riderId
+      function validToken(d) {
+        return d.uid == request.auth.uid
+          && d.keys().hasOnly(['uid', 'platform', 'app', 'ownerId', 'updatedAt'])
+          && d.app in ['customer', 'restaurant', 'rider']
+          && (d.app == 'customer'
+              ? !('ownerId' in d)
+              : d.app == 'restaurant'
+                ? ('ownerId' in d
+                    && exists(/databases/$(database)/documents/merchants/$(request.auth.uid))
+                    && get(/databases/$(database)/documents/merchants/$(request.auth.uid)).data.restaurantId == d.ownerId)
+                : ('ownerId' in d
+                    && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+                    && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.riderId == d.ownerId));
+      }
+      allow create, update: if request.auth != null && validToken(request.resource.data);
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow read: if isOps();
+    }
+
+    // Admin/staff queue a message here; push-worker (Admin SDK) sends it and updates the status.
+    match /pushBroadcasts/{id} {
+      allow create: if isOps() && request.resource.data.status == 'pending';
+      allow read: if isOps();
+      allow update, delete: if false;
+    }
   }
 }

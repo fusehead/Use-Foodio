@@ -1,0 +1,106 @@
+{
+  "project_info": {
+    "project_number": "542498441688",
+    "firebase_url": "https://foodio-app-28dd2-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "foodio-app-28dd2",
+    "storage_bucket": "foodio-app-28dd2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:542498441688:android:9bea78c819044accf60aad",
+        "android_client_info": {
+          "package_name": "com.mabc.foodio"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "542498441688-c0vqg2mqcdvgo9pgud1s9abe3oc0dohq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mabc.foodio",
+            "certificate_hash": "f742b0b9c7ff7047e03eed452c3ac050d6dd76e4"
+          }
+        },
+        {
+          "client_id": "542498441688-lvv3k0hr88mj206ka3k75l95e8g42rr6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDgx8eqrHBH9aesZmAwVYmCrQgFAKYRmks"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "542498441688-lvv3k0hr88mj206ka3k75l95e8g42rr6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:542498441688:android:0c2c8a09daca06c2f60aad",
+        "android_client_info": {
+          "package_name": "com.mabc.foodio.restaurant"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "542498441688-lvv3k0hr88mj206ka3k75l95e8g42rr6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDgx8eqrHBH9aesZmAwVYmCrQgFAKYRmks"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "542498441688-lvv3k0hr88mj206ka3k75l95e8g42rr6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:542498441688:android:c00bc7fd20fd7095f60aad",
+        "android_client_info": {
+          "package_name": "com.mabc.foodio.rider"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "542498441688-lvv3k0hr88mj206ka3k75l95e8g42rr6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDgx8eqrHBH9aesZmAwVYmCrQgFAKYRmks"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "542498441688-lvv3k0hr88mj206ka3k75l95e8g42rr6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

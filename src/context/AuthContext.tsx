@@ -224,6 +224,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [notifications]);
 
+  // Push received while the app is open / tapped from the notification tray -> also show in the bell
+  useEffect(() => {
+    const onPush = (e: Event) => {
+      const d = (e as CustomEvent).detail || {};
+      const id = d.id ? `push_${d.id}` : `push_${Date.now()}`;
+      const type: AppNotification['type'] = d.type === 'promotional' ? 'promo' : 'system';
+      setNotifications(prev =>
+        prev.some(n => n.id === id)
+          ? prev
+          : [{ id, title: d.title || 'Foodio', message: d.body || '', time: 'Just now', read: false, type }, ...prev]
+      );
+    };
+    window.addEventListener('foodio_push', onPush);
+    return () => window.removeEventListener('foodio_push', onPush);
+  }, []);
+
   // Firebase keeps the session; this restores it on reload and clears stale demo data
   const [authReady, setAuthReady] = useState(false);
   useEffect(() => {

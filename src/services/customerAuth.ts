@@ -11,16 +11,19 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
+  signInWithCredential,
   GoogleAuthProvider,
   sendPasswordResetEmail,
   signOut,
   updateProfile as updateFbProfile,
   User as FbUser,
 } from 'firebase/auth';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import type { User } from '../types';
 import { hasRealAvatar } from '../components/common/Avatar';
+import { unregisterPush } from './pushNotifications';
 
 // (old stock photo, no longer given to anyone)
 const DEFAULT_AVATAR =
@@ -188,10 +191,36 @@ export async function signInWithIdentifier(identifier: string, password: string)
   return loadOrCreateProfile(cred.user);
 }
 
+// Native Google sign-in for the Android customer app. The plugin (@capacitor-firebase/authentication) is installed
+// only in the customer APK build (see build-apks.yml) and is registered here by name, so the website build and the
+// restaurant/rider APKs do not need the package. capacitor.config.ts sets skipNativeAuth: true, so the plugin only
+// returns the Google ID token and we sign in with the normal Firebase JS SDK (Firestore rules keep working).
+const NativeFirebaseAuth = registerPlugin<any>('FirebaseAuthentication');
+
+async function signInWithGoogleNative(): Promise<User> {
+  if (!Capacitor.isPluginAvailable('FirebaseAuthentication')) {
+    throw new Error('Google sign-in is not available in this app. Please use email/phone + password.');
+  }
+  let result: any;
+  try {
+    result = await NativeFirebaseAuth.signInWithGoogle();
+  } catch (e: any) {
+    const msg = String(e?.message || e || '');
+    console.warn('Native Google sign-in failed:', e);
+    if (/cancel|12501|dismiss|user_cancel/i.test(msg)) throw new Error('Google sign-in was cancelled.');
+    throw new Error('Google sign-in could not start. Please try again, or use email/phone + password.');
+  }
+  const idToken: string | undefined = result?.credential?.idToken;
+  if (!idToken) throw new Error('Google sign-in failed. Please try again.');
+  const credential = GoogleAuthProvider.credential(idToken, result?.credential?.accessToken || undefined);
+  const cred = await signInWithCredential(auth, credential);
+  return loadOrCreateProfile(cred.user);
+}
+
 export async function signInWithGoogle(): Promise<User | null> {
-  // Google popup/redirect does not work inside the Android WebView (APK).
-  if ((window as any).Capacitor?.isNativePlatform?.()) {
-    throw new Error('Google sign-in is only available on the website. Please use email/phone + password in the app.');
+  // Inside the Android app (WebView) popup/redirect does not work, so use the native Google sign-in.
+  if (Capacitor.isNativePlatform()) {
+    return signInWithGoogleNative();
   }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
@@ -214,5 +243,10 @@ export async function sendResetEmail(identifier: string): Promise<string> {
 }
 
 export async function signOutCustomer(): Promise<void> {
+  await unregisterPush().catch(() => {}); // must run while still signed in (Firestore rules)
   await signOut(auth);
+  // Android app: also clear the native Google session so the next Google login shows the account chooser.
+  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('FirebaseAuthentication')) {
+    await NativeFirebaseAuth.signOut().catch(() => {});
+  }
 }

@@ -9,6 +9,8 @@ import {
   deleteRestaurantFromFirestore,
   subscribeToRestaurants,
   getRestaurantsFromFirestore,
+  fetchRestaurantsOrThrow,
+  fetchRestaurantsViaRest,
 } from './firebase';
 
 const STORAGE_KEY = 'foodio_restaurants_catalog_v2';
@@ -39,38 +41,96 @@ export const PRESET_FOOD_IMAGES = [
 let inMemoryRestaurants: Restaurant[] | null = null;
 let isFirestoreListening = false;
 
+/** Last problem loading restaurants from Firestore ('' when fine). Pages can show it instead of a blank list. */
+let restaurantsLoadError = '';
+export const getRestaurantsLoadError = (): string => restaurantsLoadError;
+
 /**
- * Initialize real-time synchronization with Firestore
+ * Initialize real-time synchronization with Firestore.
+ * Mobile networks / browsers sometimes break the live connection, so this also:
+ *  - re-subscribes after an error, and
+ *  - reads the restaurants over plain HTTPS in parallel (and keeps retrying) so they always show up.
  */
 export function initFirestoreRestaurantsSync(): void {
   if (typeof window === 'undefined' || isFirestoreListening) return;
   isFirestoreListening = true;
 
-  // Real-time listener
-  subscribeToRestaurants(
-    remoteRestaurants => {
-      if (remoteRestaurants && remoteRestaurants.length > 0) {
-        inMemoryRestaurants = remoteRestaurants;
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(remoteRestaurants));
-          const adminRests = remoteRestaurants.map(r => toAdminRestaurant(r));
-          localStorage.setItem('foodio_admin_restaurants', JSON.stringify(adminRests));
-        } catch (e) {
-          console.warn('Could not write remote restaurants to localStorage:', e);
-        }
-        window.dispatchEvent(new CustomEvent('foodio_restaurants_updated', { detail: remoteRestaurants }));
-      } else {
-        // If Firestore is currently empty, check if we have local restaurants to push up
-        const local = getStoredRestaurants();
-        if (local.length > 0) {
-          local.forEach(r => saveRestaurantToFirestore(r));
-        }
-      }
-    },
-    err => {
-      console.warn('Real-time listener notice:', err);
+  let gotData = false;
+
+  const applyRemote = (remoteRestaurants: Restaurant[]) => {
+    restaurantsLoadError = '';
+    gotData = true;
+    inMemoryRestaurants = remoteRestaurants;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(remoteRestaurants));
+      const adminRests = remoteRestaurants.map(r => toAdminRestaurant(r));
+      localStorage.setItem('foodio_admin_restaurants', JSON.stringify(adminRests));
+    } catch (e) {
+      console.warn('Could not write remote restaurants to localStorage:', e);
     }
-  );
+    window.dispatchEvent(new CustomEvent('foodio_restaurants_updated', { detail: remoteRestaurants }));
+  };
+
+  const listen = () => {
+    subscribeToRestaurants(
+      remoteRestaurants => {
+        if (remoteRestaurants && remoteRestaurants.length > 0) {
+          window.dispatchEvent(new CustomEvent('foodio_restaurants_live'));
+          applyRemote(remoteRestaurants);
+        } else {
+          // (an empty first snapshot can just be an empty offline cache, so it does not count as "data")
+          // If Firestore is currently empty, check if we have local restaurants to push up
+          const local = getStoredRestaurants();
+          if (local.length > 0) {
+            local.forEach(r => saveRestaurantToFirestore(r));
+          }
+        }
+      },
+      err => {
+        console.warn('Real-time listener notice:', err);
+        restaurantsLoadError = String(err?.code || err?.message || 'Could not load restaurants');
+        window.dispatchEvent(new CustomEvent('foodio_restaurants_updated'));
+        // a failed listener is dead: start a new one shortly
+        setTimeout(listen, 5000);
+      }
+    );
+  };
+  listen();
+
+  // Second way in (starts straight away, in parallel with the live listener):
+  // 1) a plain HTTPS read of the restaurants (works where the Firestore SDK connection is blocked)
+  // 2) the Firestore SDK one-time fetch
+  // It keeps retrying until the first data arrives, and then keeps refreshing every 60 s only while the
+  // live listener is not delivering (so phones that cannot hold a live connection still stay up to date).
+  let lastLive = 0;
+  const origApply = applyRemote;
+  const pull = async () => {
+    if (Date.now() - lastLive < 90000 && gotData) return; // live listener is healthy
+    let list: Restaurant[] | null = null;
+    try {
+      list = await fetchRestaurantsViaRest();
+    } catch (e1: any) {
+      try {
+        list = await fetchRestaurantsOrThrow();
+      } catch (e2: any) {
+        if (!gotData) restaurantsLoadError = String(e2?.code || e2?.message || e1?.message || 'Could not load restaurants');
+      }
+    }
+    if (list && list.length > 0) origApply(list);
+  };
+  pull();
+  const timer = setInterval(() => {
+    if (!gotData) pull();
+    else if (Date.now() - lastLive >= 90000) pull();
+  }, 8000);
+  window.addEventListener('online', () => pull());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') pull();
+  });
+  // remember when the live listener last delivered data
+  const liveMark = () => (lastLive = Date.now());
+  window.addEventListener('foodio_restaurants_live', liveMark);
+  void timer;
 }
 
 // Auto-start sync in browser

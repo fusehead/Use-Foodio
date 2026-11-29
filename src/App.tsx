@@ -11,10 +11,13 @@ import { FavoritesProvider } from './context/FavoritesContext';
 import { LocationProvider } from './context/LocationContext';
 import { APP_MODE, IS_APP } from './appMode';
 import { AppHomePage } from './pages/AppHomePage';
+import { AppExplorePage } from './pages/AppExplorePage';
+import { AppOffersPage } from './pages/AppOffersPage';
 import { AppTopBar } from './components/app/AppTopBar';
 import { ReadyGate } from './components/app/ReadyGate';
 import { OfflineBanner } from './components/app/OfflineBanner';
 import { BackButtonHandler } from './components/app/BackButtonHandler';
+import { PushRegistrar } from './components/app/PushRegistrar';
 import { useSiteContact } from './services/siteSettings';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { IntroSplash } from './components/common/IntroSplash';
@@ -252,11 +255,11 @@ function AppShell() {
               )
             }
           />
-          <Route path="/restaurants" element={<RestaurantsPage />} />
+          <Route path="/restaurants" element={isCustomerApp ? <AppExplorePage /> : <RestaurantsPage />} />
           <Route path="/restaurants/:id" element={<RestaurantDetailPage />} />
           <Route path="/categories/:category" element={<CategoryPage />} />
           <Route path="/search" element={<SearchPage />} />
-          <Route path="/offers" element={<OffersPage />} />
+          <Route path="/offers" element={isCustomerApp ? <AppOffersPage /> : <OffersPage />} />
           <Route path="/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/cookies" element={<CookiePolicyPage />} />
@@ -423,6 +426,7 @@ export default function App() {
                     <ReadyGate />
                     {IS_APP && <OfflineBanner />}
                     {IS_APP && <BackButtonHandler />}
+                    {IS_APP && <PushRegistrar />}
                     <AppContent />
                     <IntroSplash />
                   </CartProvider>

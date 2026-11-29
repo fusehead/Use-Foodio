@@ -348,6 +348,7 @@ export interface AdminPlatformNotification {
   recipientType: 'All Customers' | 'Restaurants' | 'Riders' | 'Specific Restaurant' | 'Specific Rider' | 'Specific Customer';
   recipientId?: string;
   recipientName?: string;
+  link?: string; // in-app page opened when the push is tapped
   type: 'announcement' | 'alert' | 'promotional' | 'maintenance';
   scheduledFor: string;
   sentAt?: string;

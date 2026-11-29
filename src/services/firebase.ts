@@ -21,10 +21,11 @@ const app = initializeApp(firebaseConfig);
 
 // CRITICAL: Must use firestoreDatabaseId
 // ignoreUndefinedProperties: cart items may carry undefined fields (Firestore rejects those otherwise)
-// experimentalAutoDetectLongPolling: keeps realtime working inside the Android WebView (APK)
+// experimentalForceLongPolling: many mobile networks / WebViews / proxies break Firestore's streaming
+// (WebChannel) connection, so restaurants never loaded. Plain long-polling works everywhere.
 export const db = initializeFirestore(
   app,
-  { ignoreUndefinedProperties: true, experimentalAutoDetectLongPolling: true },
+  { ignoreUndefinedProperties: true, experimentalForceLongPolling: true },
   (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId || '(default)'
 );
 export const auth = getAuth(app);
@@ -122,6 +123,73 @@ export function subscribeToRestaurants(
     console.warn('Error setting up restaurants listener:', e);
     return () => {};
   }
+}
+
+/**
+ * Fetch all restaurants once and THROW on failure (so callers can tell "failed" from "empty").
+ */
+export async function fetchRestaurantsOrThrow(): Promise<Restaurant[]> {
+  const snapshot = await getDocs(collection(db, RESTAURANTS_COLLECTION));
+  const list: Restaurant[] = [];
+  snapshot.forEach(docSnap => {
+    list.push(docSnap.data() as Restaurant);
+  });
+  return list;
+}
+
+// ---- REST fallback -------------------------------------------------------------------------------
+// Some phones / browsers / networks block or break the Firestore SDK connection (streaming, WebChannel,
+// old WebViews...). A plain HTTPS request works almost everywhere, so it is used as a second way to
+// read the restaurants. READ ONLY: this never writes anything to the database.
+function fromRestValue(v: any): any {
+  if (v == null) return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('nullValue' in v) return null;
+  if ('timestampValue' in v) return v.timestampValue;
+  if ('referenceValue' in v) return v.referenceValue;
+  if ('geoPointValue' in v) return { lat: v.geoPointValue.latitude, lng: v.geoPointValue.longitude };
+  if ('bytesValue' in v) return v.bytesValue;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(fromRestValue);
+  if ('mapValue' in v) {
+    const out: Record<string, any> = {};
+    const f = v.mapValue.fields || {};
+    Object.keys(f).forEach(k => (out[k] = fromRestValue(f[k])));
+    return out;
+  }
+  return null;
+}
+
+export async function fetchRestaurantsViaRest(timeoutMs = 15000): Promise<Restaurant[]> {
+  const cfg = firebaseConfig as { projectId: string; apiKey: string; firestoreDatabaseId?: string };
+  const dbId = cfg.firestoreDatabaseId || '(default)';
+  const base = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/${encodeURIComponent(dbId)}/documents/${RESTAURANTS_COLLECTION}`;
+  const list: Restaurant[] = [];
+  let pageToken = '';
+  for (let page = 0; page < 20; page++) {
+    const url = `${base}?pageSize=300&key=${encodeURIComponent(cfg.apiKey)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(() => ctrl?.abort(), timeoutMs);
+    let res: Response;
+    try {
+      res = await fetch(url, { signal: ctrl?.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) throw new Error(`REST ${res.status}`);
+    const json = await res.json();
+    (json.documents || []).forEach((d: any) => {
+      const fields = d.fields || {};
+      const obj: Record<string, any> = {};
+      Object.keys(fields).forEach(k => (obj[k] = fromRestValue(fields[k])));
+      list.push(obj as Restaurant);
+    });
+    if (!json.nextPageToken) break;
+    pageToken = json.nextPageToken;
+  }
+  return list;
 }
 
 /**
