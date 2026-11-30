@@ -176,12 +176,39 @@ service cloud.firestore {
     // TODO (next phase): partner & rider now sign in with Firebase Auth (merchants/riders collections), so reads/updates
     // can be restricted to the customer / restaurant / rider involved once order documents carry restaurantId + riderUid.
     match /orders/{orderId} {
-      allow get: if isValidId(orderId);
-      // Collection queries have no single document id, so list is its own rule (partner / rider / admin portals
-      // query orders by restaurantId, deliveryStatus or the whole collection).
-      allow list: if true;
-      allow create: if isValidId(orderId) && isValidOrder(request.resource.data);
-      allow update: if isValidId(orderId) && isValidOrder(request.resource.data);
+      // Who may touch an order (per role). Every reader is signed in with Firebase Authentication:
+      //  - admin / staff: all orders
+      //  - the customer who placed it (orders.customerId == their uid)
+      //  - the restaurant's own ACTIVE partner account (queries filter by restaurantId)
+      //  - an ACTIVE rider: orders waiting for a rider (queries filter deliveryStatus == 'REQUESTED') and their own deliveries
+      function isActiveRider() {
+        return request.auth != null
+          && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+          && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.status == 'Active';
+      }
+      function canAccessOrder(data) {
+        return request.auth != null
+          && (isOps()
+              || data.customerId == request.auth.uid
+              || isActivePartnerFor(data.restaurantId)
+              || (isActiveRider() && data.deliveryStatus == 'REQUESTED')
+              || (isActiveRider() && data.riderId is string && data.riderId.size() > 0
+                  && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.riderId == data.riderId));
+      }
+
+      allow get: if isValidId(orderId) && canAccessOrder(resource.data);
+      // list is its own rule: each portal's query must be narrow enough to satisfy canAccessOrder.
+      allow list: if canAccessOrder(resource.data);
+      // A customer can only place an order in their own name.
+      allow create: if request.auth != null && isValidId(orderId) && isValidOrder(request.resource.data)
+        && (isOps() || request.resource.data.get('customerId', '') == request.auth.uid);
+      // Nobody except admin/staff can re-price an order or move it to another customer / restaurant.
+      allow update: if isValidId(orderId) && isValidOrder(request.resource.data)
+        && canAccessOrder(resource.data)
+        && (isOps()
+            || (request.resource.data.total == resource.data.total
+                && request.resource.data.get('customerId', '') == resource.data.get('customerId', '')
+                && request.resource.data.get('restaurantId', '') == resource.data.get('restaurantId', '')));
       allow delete: if isAdmin();
     }
 
@@ -346,7 +373,13 @@ service cloud.firestore {
 
     // ---------- Customer profiles ----------
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      // A customer can create / edit their own profile but can NOT change their own account status
+      // (otherwise a suspended customer could re-activate themselves).
+      allow create: if request.auth != null && request.auth.uid == uid
+        && (!('status' in request.resource.data) || request.resource.data.status == 'Active');
+      allow update: if request.auth != null && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']);
       // Admin can list/read every customer and change the account status (suspend / re-activate)
       allow read: if isOps();
       allow update: if isOps();

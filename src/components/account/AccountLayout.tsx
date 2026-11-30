@@ -12,7 +12,6 @@ import {
   Settings,
   LogOut,
   ChevronRight,
-  ShieldCheck,
   Phone,
 } from 'lucide-react';
 
@@ -142,10 +141,6 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({ children }) => {
             <div className="flex-1 min-w-0">
               <h2 className="text-base font-bold text-neutral-900 truncate">{user.name}</h2>
               <div className="text-xs text-neutral-500 truncate">{user.email || user.phone}</div>
-              <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
-                <ShieldCheck className="w-3 h-3" />
-                <span>Verified Bangladesh Foodie</span>
-              </div>
             </div>
           </div>
 

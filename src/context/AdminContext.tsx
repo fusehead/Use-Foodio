@@ -822,17 +822,22 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       prev.map(a => (a.id === appId ? { ...a, status: 'Approved' } : a))
     );
 
-    // Provision Rider Portal login account (Firebase Authentication + Firestore profile)
+    // Provision Rider Portal login account (Firebase Authentication + Firestore profile).
+    // SECURITY: a random one-time password per rider (never a shared default); it is shown to the admin once.
+    const tempChars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const tempPassword = Array.from(crypto.getRandomValues(new Uint32Array(10)), n => tempChars[n % tempChars.length]).join('');
     provisionRider({
       id: newRider.id,
       riderId: newRider.id,
       name: newRider.name,
       phone: newRider.phone,
-      password: 'rider123',
+      password: tempPassword,
       vehicleType: newRider.vehicleType,
       vehicleNumber: newRider.vehicleNumber || 'DHAKA-METRO',
       area: newRider.serviceArea.join(', '),
       status: 'Active',
+    }).then(() => {
+      window.alert(`Rider login created for ${newRider.name}.\n\nLogin: ${newRider.phone}\nPassword: ${tempPassword}\n\nGive this to the rider now (it is not shown again) and ask them to change it.`);
     }).catch(err => {
       console.warn('Could not create the rider login:', err);
       addLog('Rider login NOT created', 'Rider', newRider.id, newRider.name, `${portalErrorMessage(err)} Open Riders -> Set password to create it.`);

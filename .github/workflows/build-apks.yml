@@ -109,10 +109,26 @@ jobs:
             done
           fi
 
+      - name: Android hardening (no cloud backup of app data, HTTPS only)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:allowBackup="true"/android:allowBackup="false"/' $M
+          grep -q 'usesCleartextTraffic' $M || sed -i 's#<application#<application android:usesCleartextTraffic="false"#' $M
+          grep -n "allowBackup\|usesCleartextTraffic" $M
+
       - name: Use fixed signing key and unique version (so the APK updates over the installed app)
+        env:
+          # Optional: base64 of a PRIVATE keystore (alias androiddebugkey, passwords "android"). See deploy/VPS_SECURITY.md.
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           mkdir -p ~/.android
-          cp android-res/debug.keystore ~/.android/debug.keystore
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
+            echo "Signing with the private keystore from GitHub Secrets"
+          else
+            cp android-res/debug.keystore ~/.android/debug.keystore
+            echo "WARNING: signing with the public debug.keystore from the repo"
+          fi
           sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" android/app/build.gradle
           sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
@@ -130,6 +146,15 @@ jobs:
               exit 1
             fi
           fi
+
+      - name: Google sign-in check (compare with Firebase)
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          echo "=== The SHA-1 this APK is really signed with (must be in Firebase -> Project settings -> your Android app) ==="
+          keytool -printcert -jarfile "$APK" | grep -E "SHA1|SHA-1" || true
+          echo "=== Web client id the app will use for Google sign-in ==="
+          grep -rh "default_web_client_id" android/app/build/generated/res 2>/dev/null | head -2 || true
+          [ -f android/app/google-services.json ] && echo "google-services.json is inside this build" || echo "WARNING: google-services.json is NOT in this build"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
