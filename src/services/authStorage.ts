@@ -70,7 +70,7 @@ const KEY_LAUNCH_CLEAN_SLATE = 'foodio_launch_clean_slate_v3';
 // Default Master Admin fallback
 export const DEFAULT_MASTER_ADMIN = {
   id: 'admin-master',
-  name: 'Super Admin',
+  name: 'Foodio',
   email: 'ahnaf.mahir@usefoodio.com',
   role: 'Super Admin' as const,
   phone: '+880 1712-000000',
