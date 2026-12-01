@@ -90,6 +90,8 @@ export interface AdminOrder {
   paymentStatus: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
   status: OrderLifecycleStatus;
   createdAt: string;
+  /** City (district) of the order, saved by the customer app. Older orders get it from the delivery area. */
+  cityId?: string;
   /** Real order time (epoch ms) from Firestore; used for daily / weekly income and order charts. */
   createdAtMs?: number;
   /** True once the restaurant finished the order (restaurantStatus === 'completed'): only then it counts as earned money. */

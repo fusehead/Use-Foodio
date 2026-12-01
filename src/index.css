@@ -66,3 +66,32 @@ html.app-native button:active { transform: scale(0.97); }
 .app-customer-main .sticky.top-20 { top: calc(var(--sat) + 3.5rem); }
 
 html.app-native main > * { animation: appFadeUp .25s ease-out both; }
+
+/* ---------- Order success / tracking / notification animations ---------- */
+@keyframes fdCheckDraw { to { stroke-dashoffset: 0; } }
+@keyframes fdPop { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes fdRing { 0% { transform: scale(.7); opacity: .55; } 100% { transform: scale(2.1); opacity: 0; } }
+@keyframes fdRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes fdConfetti {
+  0% { transform: translate3d(0,-20px,0) rotate(0deg); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translate3d(var(--fd-dx,0px), 105vh, 0) rotate(var(--fd-rot,540deg)); opacity: .9; }
+}
+@keyframes fdRide { 0% { left: 4%; } 100% { left: 78%; } }
+@keyframes fdBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes fdShimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+@keyframes fdBell { 0%,100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-6deg); } }
+.fd-check-path { stroke-dasharray: 48; stroke-dashoffset: 48; animation: fdCheckDraw .6s .45s cubic-bezier(.65,0,.35,1) forwards; }
+.fd-pop { animation: fdPop .6s cubic-bezier(.2,.9,.3,1.2) both; }
+.fd-ring { animation: fdRing 1.8s ease-out infinite; }
+.fd-rise { animation: fdRise .55s cubic-bezier(.2,.8,.2,1) both; }
+.fd-confetti { position: absolute; top: 0; width: 8px; height: 14px; border-radius: 2px; animation: fdConfetti var(--fd-dur,3s) var(--fd-delay,0s) cubic-bezier(.3,.6,.4,1) both; pointer-events: none; }
+.fd-ride { position: absolute; top: -13px; animation: fdRide 3.2s ease-in-out infinite alternate; }
+.fd-bob { animation: fdBob 1.2s ease-in-out infinite; }
+.fd-bell { transform-origin: 50% 15%; animation: fdBell 1s .3s ease-in-out 2; }
+.fd-shimmer { background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,.55) 50%, transparent 80%); background-size: 200% 100%; animation: fdShimmer 2.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .fd-check-path { animation: none; stroke-dashoffset: 0; }
+  .fd-pop, .fd-rise, .fd-ring, .fd-confetti, .fd-ride, .fd-bob, .fd-bell, .fd-shimmer { animation: none !important; }
+  .fd-confetti { display: none; }
+}

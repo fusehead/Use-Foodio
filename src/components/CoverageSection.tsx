@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { SectionHeading } from './common/SectionHeading';
-import { ALL_BANGLADESH, BD_DISTRICTS, BD_DIVISIONS, districtOf } from '../data/bangladeshLocations';
+import { ALL_BANGLADESH, LAUNCH_DISTRICTS, LAUNCH_DIVISIONS, districtOf } from '../data/bangladeshLocations';
 import { useLocation } from '../context/LocationContext';
 import { getStoredRestaurants } from '../services/restaurantStorage';
 import { MapPin, Search, X, ArrowRight, ChevronRight, Store, Layers, Map as MapIcon } from 'lucide-react';
@@ -11,14 +11,14 @@ function countByDistrict(): Record<string, number> {
   const counts: Record<string, number> = {};
   getStoredRestaurants().forEach(r => {
     const byLocation = districtOf(r.location);
-    const district = BD_DISTRICTS.includes(byLocation) ? byLocation : districtOf(r.area);
-    if (BD_DISTRICTS.includes(district)) counts[district] = (counts[district] || 0) + 1;
+    const district = LAUNCH_DISTRICTS.includes(byLocation) ? byLocation : districtOf(r.area);
+    if (LAUNCH_DISTRICTS.includes(district)) counts[district] = (counts[district] || 0) + 1;
   });
   return counts;
 }
 
 export const CoverageSection: React.FC = () => {
-  const [activeId, setActiveId] = useState(BD_DIVISIONS[0].id);
+  const [activeId, setActiveId] = useState(LAUNCH_DIVISIONS[0].id);
   const [query, setQuery] = useState('');
   const [counts, setCounts] = useState<Record<string, number>>(() => countByDistrict());
   const { selectedLocation, setSelectedLocation } = useLocation();
@@ -32,16 +32,16 @@ export const CoverageSection: React.FC = () => {
     return () => window.removeEventListener('foodio_restaurants_updated', refresh);
   }, []);
 
-  const active = BD_DIVISIONS.find(d => d.id === activeId) || BD_DIVISIONS[0];
+  const active = LAUNCH_DIVISIONS.find(d => d.id === activeId) || LAUNCH_DIVISIONS[0];
   const totalRestaurants = Object.keys(counts).reduce((sum, k) => sum + counts[k], 0);
   const liveDistricts = Object.keys(counts).length;
   const divisionCount = (id: string) =>
-    (BD_DIVISIONS.find(d => d.id === id)?.districts || []).reduce((sum, x) => sum + (counts[x.name] || 0), 0);
+    (LAUNCH_DIVISIONS.find(d => d.id === id)?.districts || []).reduce((sum, x) => sum + (counts[x.name] || 0), 0);
 
   const q = query.trim().toLowerCase();
   const shown = useMemo(() => {
     const pool = q
-      ? BD_DIVISIONS.flatMap(div => div.districts.map(x => ({ ...x, division: div.name })))
+      ? LAUNCH_DIVISIONS.flatMap(div => div.districts.map(x => ({ ...x, division: div.name })))
       : active.districts.map(x => ({ ...x, division: active.name }));
     const filtered = q ? pool.filter(x => x.name.toLowerCase().includes(q) || x.bn.includes(query.trim())) : pool;
     // districts that already have restaurants come first
@@ -71,8 +71,8 @@ export const CoverageSection: React.FC = () => {
         {/* Numbers */}
         <div className="grid grid-cols-3 gap-3 sm:gap-4 max-w-2xl mx-auto -mt-2 mb-8">
           {[
-            { icon: <Layers className="w-4 h-4" />, value: BD_DIVISIONS.length, label: 'Divisions' },
-            { icon: <MapIcon className="w-4 h-4" />, value: BD_DISTRICTS.length, label: 'Districts' },
+            { icon: <Layers className="w-4 h-4" />, value: LAUNCH_DIVISIONS.length, label: 'Divisions' },
+            { icon: <MapIcon className="w-4 h-4" />, value: LAUNCH_DISTRICTS.length, label: 'Districts' },
             { icon: <Store className="w-4 h-4" />, value: totalRestaurants, label: 'Restaurants live' },
           ].map(stat => (
             <div key={stat.label} className="bg-white border border-neutral-200 rounded-2xl px-3 py-3 sm:py-4 text-center shadow-xs">
@@ -93,7 +93,7 @@ export const CoverageSection: React.FC = () => {
                 Divisions
               </div>
               <div className="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 scrollbar-none">
-                {BD_DIVISIONS.map(div => {
+                {LAUNCH_DIVISIONS.map(div => {
                   const isActive = div.id === activeId && !q;
                   const n = divisionCount(div.id);
                   return (

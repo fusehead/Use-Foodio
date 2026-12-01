@@ -17,17 +17,24 @@ import {
 } from 'lucide-react';
 import { computeAdminStats } from '../../services/adminStats';
 import { useRateResolver } from '../../context/useRateResolver';
+import { AdminCitySelect, orderCity } from '../../components/admin/AdminCitySelect';
 
 export const AdminReportsPage: React.FC = () => {
   const { orders, restaurants, riders, customers, settings } = useAdmin();
 
   const [dateRange, setDateRange] = useState<'7D' | '30D' | 'TODAY'>('7D');
+  const [city, setCity] = useState<string>('ALL');
   const { rateFor } = useRateResolver();
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
+  // City-wise reports: only the orders of the chosen city (by the order's cityId).
+  const cityOrders = useMemo(
+    () => (city === 'ALL' ? orders : orders.filter(o => orderCity(o) === city)),
+    [orders, city]
+  );
   const stats = useMemo(
-    () => computeAdminStats(orders, rateFor, dateRange === 'TODAY' ? 1 : dateRange === '30D' ? 30 : 7),
-    [orders, rateFor, dateRange]
+    () => computeAdminStats(cityOrders, rateFor, dateRange === 'TODAY' ? 1 : dateRange === '30D' ? 30 : 7),
+    [cityOrders, rateFor, dateRange]
   );
   const orderData = stats.orderDays;
   const revenueData = stats.revenueDays;
@@ -67,6 +74,11 @@ export const AdminReportsPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            <AdminCitySelect
+              value={city}
+              onChange={setCity}
+              className="px-3 py-2 bg-neutral-900 border border-neutral-800 rounded-xl text-white text-xs font-bold focus:outline-none focus:border-[#FF3B14]"
+            />
             <div className="flex items-center bg-neutral-900 border border-neutral-800 rounded-xl p-1 text-xs font-bold">
               {(['TODAY', '7D', '30D'] as const).map(range => (
                 <button

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useLocation } from '../../context/LocationContext';
-import { ALL_BANGLADESH, BD_DIVISIONS } from '../../data/bangladeshLocations';
+import { ALL_BANGLADESH, LAUNCH_DIVISIONS } from '../../data/bangladeshLocations';
 import { MapPin, ChevronDown, Check, Search } from 'lucide-react';
 
 interface LocationSelectorProps {
@@ -34,7 +34,7 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
   };
 
   const q = query.trim().toLowerCase();
-  const groups = BD_DIVISIONS.map(div => ({
+  const groups = LAUNCH_DIVISIONS.map(div => ({
     ...div,
     districts: div.districts.filter(
       x => !q || x.name.toLowerCase().includes(q) || x.bn.includes(query.trim())

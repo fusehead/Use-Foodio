@@ -62,6 +62,10 @@ export interface Restaurant {
   /** Exact map pin (set automatically from the address via Barikoi). */
   lat?: number;
   lng?: number;
+  /** How far (km) this restaurant delivers. Falls back to the city's serviceRadiusKm. */
+  deliveryRadiusKm?: number;
+  /** True once the admin or the restaurant confirmed the pin on the map (an address-found pin is only a guess). */
+  pinVerified?: boolean;
   featured?: boolean;
   priceRange: '৳' | '৳৳' | '৳৳৳';
   popularDishes: string[];
@@ -136,6 +140,9 @@ export interface Address {
   address: string;
   instructions?: string;
   isDefault?: boolean;
+  /** Map pin of the delivery spot (used for the delivery range check and the rider's map). */
+  lat?: number;
+  lng?: number;
 }
 
 export interface RiderInfo {
@@ -241,6 +248,8 @@ export interface OrderDetails extends Order {
   address: string;
   area: string;
   instructions?: string;
+  customerLat?: number;
+  customerLng?: number;
 }
 
 export interface ApiResponse<T> {

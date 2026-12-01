@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { PartnerLayout } from '../../components/partner/PartnerLayout';
 import { usePartner } from '../../context/PartnerContext';
 import { Button } from '../../components/common/Button';
+import { RestaurantPinEditor } from '../../components/maps/RestaurantPinEditor';
+import { getStoredRestaurants, updateRestaurant } from '../../services/restaurantStorage';
 import { ArrowLeft, Save, CheckCircle2, Bike, Clock, ShieldCheck } from 'lucide-react';
 
 export const PartnerDeliveryPage: React.FC = () => {
@@ -25,6 +27,7 @@ export const PartnerDeliveryPage: React.FC = () => {
   );
 
   const [toast, setToast] = useState(false);
+  const storedRestaurant = getStoredRestaurants().find(x => x.id === restaurant.id || x.slug === restaurant.id);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,6 +38,8 @@ export const PartnerDeliveryPage: React.FC = () => {
       deliveryRadiusKm: Number(radius) || 6.5,
       specialInstructions: instructions,
     });
+    // Copy the radius onto the restaurant record so the customer's checkout uses it.
+    if (storedRestaurant && Number(radius) > 0) updateRestaurant(storedRestaurant.id, { deliveryRadiusKm: Number(radius) });
 
     setToast(true);
     setTimeout(() => setToast(false), 2500);
@@ -57,6 +62,14 @@ export const PartnerDeliveryPage: React.FC = () => {
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Restaurant Profile</span>
         </Link>
+
+        {storedRestaurant && (
+          <div className="bg-white rounded-3xl p-6 sm:p-10 border border-neutral-200/90 shadow-sm space-y-3">
+            <h2 className="text-lg font-extrabold text-[#111418]">Your restaurant's exact location</h2>
+            <p className="text-xs text-neutral-500">Move the pin onto your shop. Customers' delivery range and nearby riders are worked out from it.</p>
+            <RestaurantPinEditor restaurant={storedRestaurant} />
+          </div>
+        )}
 
         <div className="bg-white rounded-3xl p-6 sm:p-10 border border-neutral-200/90 shadow-sm space-y-6">
           <div>

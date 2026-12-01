@@ -113,6 +113,7 @@ import { OrderTrackingPage } from './pages/account/OrderTrackingPage';
 import { AddressesPage } from './pages/account/AddressesPage';
 import { FavoritesPage } from './pages/account/FavoritesPage';
 import { SettingsPage } from './pages/account/SettingsPage';
+import { NotificationsPage } from './pages/account/NotificationsPage';
 
 // Phase 4 Restaurant Partner Public Pages
 import { PartnerLandingPage } from './pages/partner/PartnerLandingPage';
@@ -179,6 +180,7 @@ import { AdminPayoutRequestsPage } from './pages/admin/AdminPayoutRequestsPage';
 import { AdminReviewsPage } from './pages/admin/AdminReviewsPage';
 import { AdminOffersPage } from './pages/admin/AdminOffersPage';
 import { AdminCategoriesPage } from './pages/admin/AdminCategoriesPage';
+import { AdminRestaurantLocationsPage } from './pages/admin/AdminRestaurantLocationsPage';
 import { AdminAreasPage } from './pages/admin/AdminAreasPage';
 import { AdminNotificationsPage } from './pages/admin/AdminNotificationsPage';
 import { AdminReportsPage } from './pages/admin/AdminReportsPage';
@@ -286,6 +288,7 @@ function AppShell() {
           <Route path="/account/addresses" element={<AddressesPage />} />
           <Route path="/account/favorites" element={<FavoritesPage />} />
           <Route path="/account/settings" element={<SettingsPage />} />
+          <Route path="/account/notifications" element={<NotificationsPage />} />
 
           {/* ================= PHASE 4 RESTAURANT PARTNER PUBLIC ROUTES ================= */}
           <Route path="/partner" element={<PartnerLandingPage />} />
@@ -354,6 +357,7 @@ function AppShell() {
           <Route path="/admin/reviews" element={<AdminGuard><AdminReviewsPage /></AdminGuard>} />
           <Route path="/admin/offers" element={<AdminGuard><AdminOffersPage /></AdminGuard>} />
           <Route path="/admin/categories" element={<AdminGuard><AdminCategoriesPage /></AdminGuard>} />
+          <Route path="/admin/restaurant-locations" element={<AdminGuard><AdminRestaurantLocationsPage /></AdminGuard>} />
           <Route path="/admin/areas" element={<AdminGuard><AdminAreasPage /></AdminGuard>} />
           <Route path="/admin/notifications" element={<AdminGuard><AdminNotificationsPage /></AdminGuard>} />
           <Route path="/admin/reports" element={<AdminGuard><AdminReportsPage /></AdminGuard>} />

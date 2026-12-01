@@ -1,3 +1,4 @@
+import { OrderSuccess } from '../components/order/OrderSuccess';
 import React, { useState, useEffect } from 'react';
 import { IS_APP } from '../appMode';
 import { Link, useNavigate } from 'react-router-dom';
@@ -10,6 +11,11 @@ import { getStoredRestaurants } from '../services/restaurantStorage';
 import { findPromo, hasUsedPromo, claimPromo, validatePromo, promoDiscount } from '../services/promos';
 import { OrderDetails, Order } from '../types';
 import { DistrictOptions } from '../components/common/DistrictOptions';
+import { AddressPinPicker } from '../components/maps/AddressPinPicker';
+import { checkDeliveryRange } from '../services/delivery';
+import { useCityStates, isCityOpen } from '../services/serviceAreas';
+import { isLaunchDistrict } from '../data/bangladeshLocations';
+import type { LatLng } from '../services/nearby';
 import {
   MapPin,
   Phone,
@@ -49,6 +55,11 @@ export const CheckoutPage: React.FC = () => {
   const [phone, setPhone] = useState(user?.phone || '01712345678');
   const [address, setAddress] = useState(defaultAddr?.address || '');
   const [area, setArea] = useState(defaultAddr?.area || (selectedLocation || 'Dhaka'));
+  const [pin, setPin] = useState<LatLng | null>(
+    typeof defaultAddr?.lat === 'number' && typeof defaultAddr?.lng === 'number'
+      ? { lat: defaultAddr.lat, lng: defaultAddr.lng }
+      : null
+  );
   const [instructions, setInstructions] = useState(defaultAddr?.instructions || 'Please call upon arrival at the gate.');
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'online'>('cod');
   const [promoCode, setPromoCode] = useState('');
@@ -73,6 +84,7 @@ export const CheckoutPage: React.FC = () => {
   const handleSelectSavedAddress = (addr: typeof addresses[0]) => {
     setAddress(addr.address);
     setArea(addr.area);
+    setPin(typeof addr.lat === 'number' && typeof addr.lng === 'number' ? { lat: addr.lat, lng: addr.lng } : null);
     if (addr.phone) setPhone(addr.phone);
     if (addr.instructions) setInstructions(addr.instructions);
   };
@@ -140,9 +152,28 @@ export const CheckoutPage: React.FC = () => {
     return () => window.removeEventListener('foodio_restaurants_updated', check);
   }, [cartItems]);
 
+  // Delivery range: is the customer's pin inside this restaurant's delivery radius?
+  const cartRestaurant = (() => {
+    const rid = cartItems[0]?.restaurantId;
+    return rid ? getStoredRestaurants().find(x => x.id === rid || x.slug === rid) : undefined;
+  })();
+  const range = checkDeliveryRange(cartRestaurant, pin);
+  const outsideLaunchCity = !isLaunchDistrict(area);
+  // The admin can pause a city (Admin -> Service Areas). Checked for the customer's city AND the restaurant's city.
+  const cityStates = useCityStates();
+  const pausedCity = !outsideLaunchCity
+    ? !isCityOpen(area, cityStates)
+      ? area
+      : cartRestaurant && !isCityOpen(cartRestaurant.location || cartRestaurant.area, cityStates)
+      ? cartRestaurant.location || cartRestaurant.area
+      : ''
+    : '';
+  const rangeBlocked = outsideLaunchCity || !!pausedCity || range.status === 'too_far' || range.status === 'need_pin';
+  const orderBlocked = restaurantClosed || rangeBlocked;
+
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (restaurantClosed) return;
+    if (orderBlocked) return;
     if (!customerName || !phone || !address || cartItems.length === 0) return;
 
     setLoading(true);
@@ -180,6 +211,7 @@ export const CheckoutPage: React.FC = () => {
         deliveryAddress: deliveryInfo,
         customerName,
         customerId: user?.id || '',
+        ...(pin ? { customerLat: pin.lat, customerLng: pin.lng } : {}),
         phone,
         address,
         area,
@@ -232,147 +264,18 @@ export const CheckoutPage: React.FC = () => {
     }
   };
 
-  // If order is confirmed, display the Order Confirmation timeline
+  // Order confirmed: animated success screen
   if (confirmedOrder) {
     return (
-      <div className="min-h-screen bg-neutral-50/50 pt-24 pb-20">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6">
-          <div className="bg-white rounded-3xl p-6 sm:p-10 border border-neutral-200 shadow-xl space-y-6 text-center">
-            {/* Success icon & Celebration */}
-            <div className="w-20 h-20 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center animate-bounce">
-              <CheckCircle2 className="w-10 h-10" />
-            </div>
-
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold mb-2">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Order Received!</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 tracking-tight">
-                Order #{confirmedOrder.orderId}
-              </h1>
-              <p className="text-xs sm:text-sm text-neutral-500 mt-1">
-                Thank you, {confirmedOrder.customerName}. Your meal from{' '}
-                <strong>{confirmedOrder.restaurantName || currentRestaurantName || 'Restaurant'}</strong> is being prepared.
-              </p>
-            </div>
-
-            {/* Live Timeline Component */}
-            <div className="p-5 bg-neutral-50 rounded-2xl border border-neutral-200/80 text-left space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-neutral-200 text-xs font-bold text-neutral-700">
-                <span>Order Status Timeline</span>
-                <span className="text-[#FF3B14] flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" /> Est. 25-35 min
-                </span>
-              </div>
-
-              {/* Steps */}
-              <div className="space-y-4 text-xs">
-                {/* Step 1: Received */}
-                <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 mt-0.5">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-neutral-900">Order Received</div>
-                    <div className="text-[11px] text-neutral-400">
-                      Dispatched to kitchen at {confirmedOrder.createdAt}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Step 2: Preparing (Active) */}
-                <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-full bg-[#FF3B14] text-white flex items-center justify-center shrink-0 mt-0.5 animate-pulse">
-                    <div className="w-2 h-2 rounded-full bg-white" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-[#FF3B14]">Restaurant Preparing</div>
-                    <div className="text-[11px] text-neutral-500">
-                      Master chef is packaging your hot meal
-                    </div>
-                  </div>
-                </div>
-
-                {/* Step 3: Picked Up */}
-                <div className="flex items-start gap-3 opacity-60">
-                  <div className="w-6 h-6 rounded-full bg-neutral-200 text-neutral-500 flex items-center justify-center shrink-0 mt-0.5">
-                    <span className="w-2 h-2 rounded-full bg-neutral-400" />
-                  </div>
-                  <div>
-                    <div className="font-semibold text-neutral-700">Rider Picked Up</div>
-                    <div className="text-[11px] text-neutral-400">Foodio dispatch in transit</div>
-                  </div>
-                </div>
-
-                {/* Step 4: On the way */}
-                <div className="flex items-start gap-3 opacity-60">
-                  <div className="w-6 h-6 rounded-full bg-neutral-200 text-neutral-500 flex items-center justify-center shrink-0 mt-0.5">
-                    <Bike className="w-3 h-3 text-neutral-500" />
-                  </div>
-                  <div>
-                    <div className="font-semibold text-neutral-700">On The Way</div>
-                    <div className="text-[11px] text-neutral-400">Heading towards {confirmedOrder.address}, {confirmedOrder.area}</div>
-                  </div>
-                </div>
-
-                {/* Step 5: Delivered */}
-                <div className="flex items-start gap-3 opacity-60">
-                  <div className="w-6 h-6 rounded-full bg-neutral-200 text-neutral-500 flex items-center justify-center shrink-0 mt-0.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-neutral-400" />
-                  </div>
-                  <div>
-                    <div className="font-semibold text-neutral-700">Delivered</div>
-                    <div className="text-[11px] text-neutral-400">Enjoy your Foodio meal!</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Order Items Review */}
-            <div className="p-4 bg-white rounded-2xl border border-neutral-100 text-left text-xs space-y-2">
-              <div className="font-bold text-neutral-900 text-sm mb-1">
-                Order Summary ({confirmedOrder.items.length} dishes)
-              </div>
-              {confirmedOrder.items.map(ci => (
-                <div key={ci.item.id} className="flex justify-between text-neutral-600">
-                  <span>{ci.quantity}x {ci.item.name}</span>
-                  <span className="font-semibold text-neutral-900">৳{ci.item.price * ci.quantity}</span>
-                </div>
-              ))}
-              <div className="pt-2 border-t border-neutral-100 flex justify-between font-bold text-neutral-900">
-                <span>{confirmedOrder.paymentMethod === 'cod' ? 'Total to pay (Cash on Delivery)' : 'Total paid (Online)'}</span>
-                <span className="text-[#FF3B14] font-extrabold text-sm">৳{confirmedOrder.total}</span>
-              </div>
-            </div>
-
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Button
-                variant="primary"
-                size="md"
-                icon={<Bike className="w-4 h-4" />}
-                onClick={() => navigate(`/account/orders/${confirmedOrder.orderId}/track`)}
-              >
-                Track Live Delivery
-              </Button>
-              <Button
-                variant="outline"
-                size="md"
-                onClick={() => navigate(`/account/orders/${confirmedOrder.orderId}`)}
-              >
-                View Receipt
-              </Button>
-              <Button
-                variant="ghost"
-                size="md"
-                onClick={() => navigate('/restaurants')}
-              >
-                Back to Restaurants
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
+      <OrderSuccess
+        data={{
+          ...confirmedOrder,
+          restaurantName: confirmedOrder.restaurantName || currentRestaurantName || 'Restaurant',
+        }}
+        onTrack={() => navigate(`/account/orders/${confirmedOrder.orderId}/track`)}
+        onDetails={() => navigate(`/account/orders/${confirmedOrder.orderId}`)}
+        onHome={() => navigate('/')}
+      />
     );
   }
 
@@ -551,6 +454,38 @@ export const CheckoutPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  Pin your delivery location on the map *
+                </label>
+                <AddressPinPicker district={area} value={pin} onChange={setPin} />
+                {outsideLaunchCity && (
+                  <p className="mt-2 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                    Foodio does not deliver to this area yet. We are live in Narsingdi, Chattogram, Cox's Bazar and Sylhet.
+                  </p>
+                )}
+                {!!pausedCity && (
+                  <p className="mt-2 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                    Foodio ordering is paused in {pausedCity} right now. Please try again a little later.
+                  </p>
+                )}
+                {!outsideLaunchCity && !pausedCity && range.status === 'need_pin' && (
+                  <p className="mt-2 text-xs font-semibold text-neutral-600">
+                    Please drop a pin so we can check that this restaurant delivers to you.
+                  </p>
+                )}
+                {!outsideLaunchCity && !pausedCity && range.status === 'too_far' && (
+                  <p className="mt-2 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                    {currentRestaurantName || 'This restaurant'} delivers within {range.radiusKm} km, but your pin is {range.distanceKm} km away. Move the pin or choose a closer restaurant.
+                  </p>
+                )}
+                {!outsideLaunchCity && !pausedCity && range.status === 'ok' && (
+                  <p className="mt-2 text-xs font-semibold text-emerald-700">
+                    Great, {range.distanceKm} km from the restaurant. We deliver to you.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1">
                   Delivery Instructions (Optional)
                 </label>
                 <input
@@ -712,30 +647,32 @@ export const CheckoutPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Place Order CTA */}
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                fullWidth
-                loading={loading}
-                disabled={restaurantClosed}
-                icon={<ArrowRight className="w-4 h-4" />}
-                iconPosition="right"
-              >
-                Place Order — ৳{finalTotal}
-              </Button>
+              {/* Place Order CTA (website only - the app has its own fixed bar below) */}
+              {!IS_APP && (
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  loading={loading}
+                  disabled={orderBlocked}
+                  icon={<ArrowRight className="w-4 h-4" />}
+                  iconPosition="right"
+                >
+                  Place Order — ৳{finalTotal}
+                </Button>
+              )}
 
               <div className="text-[11px] text-center text-neutral-400">
                 By placing order you agree to Foodio's Bangladesh customer delivery policy.
               </div>
             </div>
           </div>
-          {/* App: always-visible Place Order bar above the bottom navigation */}
+          {/* App: always-visible Place Order bar (bottom nav is hidden on checkout, so it sits at the very bottom) */}
           {IS_APP && (
             <div
-              className="fixed left-0 right-0 z-40 px-4 pt-2 pb-2 bg-white/95 backdrop-blur-md border-t border-neutral-200 lg:hidden"
-              style={{ bottom: 'calc(4.5rem + var(--sab))' }}
+              className="fixed left-0 right-0 bottom-0 z-40 px-4 pt-3 bg-white/95 backdrop-blur-md border-t border-neutral-200 shadow-[0_-8px_24px_rgba(0,0,0,.06)] lg:hidden"
+              style={{ paddingBottom: 'calc(var(--sab) + 12px)' }}
             >
               <Button
                 type="submit"
@@ -743,7 +680,7 @@ export const CheckoutPage: React.FC = () => {
                 size="lg"
                 fullWidth
                 loading={loading}
-                disabled={restaurantClosed}
+                disabled={orderBlocked}
                 icon={<ArrowRight className="w-4 h-4" />}
                 iconPosition="right"
               >

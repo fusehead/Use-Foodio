@@ -23,6 +23,8 @@ import {
   RotateCcw,
   ShieldCheck,
   Store,
+  UtensilsCrossed,
+  Bike,
   Wallet,
   XCircle,
 } from 'lucide-react';
@@ -39,7 +41,10 @@ import {
 } from '../../services/orderTracking';
 import type { Order } from '../../types';
 
-const card = 'bg-white rounded-3xl border border-neutral-200/90 shadow-xs';
+const card = 'bg-white rounded-3xl border border-neutral-100 shadow-[0_6px_20px_rgba(17,20,24,.06)]';
+
+const STEP_ICON = [ReceiptText, ShieldCheck, UtensilsCrossed, Store, Bike, Home];
+const STAGE_EMOJI = ['🧾', '✅', '👨‍🍳', '📦', '🛵', '🎉'];
 
 /* ------------------------------------------------------------------ hero */
 
@@ -90,9 +95,14 @@ const HeroStatus: React.FC<{
             )}
           </div>
 
-          <h2 className="mt-3 text-2xl sm:text-3xl font-black tracking-tight leading-tight">
-            {cancelled ? 'This order was cancelled' : copy.title}
-          </h2>
+          <div className="mt-3 flex items-center gap-3">
+            <div className="fd-pop w-12 h-12 shrink-0 rounded-2xl bg-white/20 backdrop-blur-xs border border-white/30 flex items-center justify-center text-2xl shadow-inner">
+              <span className={cancelled || delivered ? '' : 'fd-bob inline-block'}>{cancelled ? '😕' : STAGE_EMOJI[Math.min(stage, 5)]}</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
+              {cancelled ? 'This order was cancelled' : copy.title}
+            </h2>
+          </div>
           <p className="mt-1 text-sm text-white/85 max-w-md">
             {cancelled
               ? order.cancelReason || `${order.restaurantName} could not complete this order. You have not been charged for undelivered food.`
@@ -156,18 +166,21 @@ const Timeline: React.FC<{ order: Order; stage: number }> = ({ order, stage }) =
           return (
             <li key={s.key} className="flex gap-3.5">
               <div className="flex flex-col items-center">
-                <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs font-bold transition-all ${
-                    done
-                      ? 'bg-emerald-500 text-white'
-                      : active
-                      ? 'bg-[#FF3B14] text-white ring-4 ring-orange-100'
-                      : 'bg-neutral-100 text-neutral-400'
-                  }`}
-                >
-                  {done ? <Check className="w-4 h-4" /> : active ? <span className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" /> : i + 1}
+                <div className="relative shrink-0">
+                  {active && <span className="absolute inset-0 rounded-full bg-[#FF3B14]/40 animate-ping" aria-hidden="true" />}
+                  <div
+                    className={`relative w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-500 ${
+                      done
+                        ? 'bg-emerald-500 text-white shadow-[0_4px_10px_rgba(16,185,129,.35)]'
+                        : active
+                        ? 'bg-[#FF3B14] text-white ring-4 ring-orange-100 shadow-[0_6px_14px_rgba(255,59,20,.4)]'
+                        : 'bg-neutral-100 text-neutral-400'
+                    }`}
+                  >
+                    {done ? <Check className="w-4 h-4" /> : (() => { const I = STEP_ICON[i] || Check; return <I className="w-4 h-4" />; })()}
+                  </div>
                 </div>
-                {!last && <div className={`w-0.5 flex-1 min-h-[22px] my-1 rounded-full ${done ? 'bg-emerald-400' : 'bg-neutral-200'}`} />}
+                {!last && <div className={`w-0.5 flex-1 min-h-[22px] my-1 rounded-full transition-colors duration-700 ${done ? 'bg-emerald-400' : active ? 'bg-gradient-to-b from-[#FF3B14]/60 to-neutral-200' : 'bg-neutral-200'}`} />}
               </div>
               <div className={`flex-1 min-w-0 ${last ? '' : 'pb-4'}`}>
                 <div className="flex items-baseline justify-between gap-3">

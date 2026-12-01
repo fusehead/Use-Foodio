@@ -235,6 +235,11 @@ export const FoodioAPI = {
         address: payload.address || payload.deliveryAddress?.address || '',
         instructions: payload.instructions || payload.deliveryAddress?.instructions || '',
         customerId: (payload as any).customerId || '',
+        ...(typeof payload.customerLat === 'number' && typeof payload.customerLng === 'number'
+          ? { customerLat: payload.customerLat, customerLng: payload.customerLng }
+          : {}),
+        // City of the order (lets reports and dispatch work city by city)
+        cityId: districtOf(payload.area || payload.deliveryAddress?.area || ''),
         restaurantId: payload.restaurantId,
         restaurantName: payload.restaurantName,
         subtotal: payload.subtotal,

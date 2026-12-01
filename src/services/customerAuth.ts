@@ -208,7 +208,12 @@ async function signInWithGoogleNative(): Promise<User> {
     const msg = String(e?.message || e || '');
     console.warn('Native Google sign-in failed:', e);
     const detail = msg ? ` (${msg.slice(0, 120)})` : '';
-    if (/cancel|12501|dismiss|user_cancel/i.test(msg)) throw new Error(`Google sign-in was cancelled.${detail}`);
+    // Code 12501 / "activity is cancelled by the user" is what Google returns when the APK's signing SHA-1 is not
+    // registered in Firebase (user did NOT actually cancel). Real cancellations are rare, so point to the setup.
+    if (/12501|activity is cancelled/i.test(msg)) {
+      throw new Error('Google sign-in is not set up for this app build (SHA-1 mismatch). Please use email/phone + password for now.');
+    }
+    if (/cancel|dismiss|user_cancel/i.test(msg)) throw new Error(`Google sign-in was cancelled.${detail}`);
     throw new Error(`Google sign-in could not start.${detail} Please try again, or use email/phone + password.`);
   }
   const idToken: string | undefined = result?.credential?.idToken;

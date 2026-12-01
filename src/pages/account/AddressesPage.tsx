@@ -3,6 +3,7 @@ import { AccountLayout } from '../../components/account/AccountLayout';
 import { useAuth } from '../../context/AuthContext';
 import { useLocation } from '../../context/LocationContext';
 import { Address } from '../../types';
+import { AddressPinPicker } from '../../components/maps/AddressPinPicker';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { EmptyState } from '../../components/common/EmptyState';
@@ -33,6 +34,8 @@ export const AddressesPage: React.FC = () => {
     address: string;
     instructions: string;
     isDefault: boolean;
+    lat?: number;
+    lng?: number;
   }>({
     label: 'Home',
     name: user?.name || '',
@@ -67,6 +70,8 @@ export const AddressesPage: React.FC = () => {
       address: addr.address,
       instructions: addr.instructions || '',
       isDefault: !!addr.isDefault,
+      lat: addr.lat,
+      lng: addr.lng,
     });
     setModalOpen(true);
   };
@@ -143,7 +148,7 @@ export const AddressesPage: React.FC = () => {
 
                   <h3 className="font-bold text-sm text-neutral-900">{addr.name}</h3>
                   <p className="text-xs text-neutral-600 mt-1 leading-relaxed">
-                    {addr.address}, {addr.area}, Bangladesh
+                    {addr.address}, {addr.area}, Bangladesh{typeof addr.lat === 'number' ? ' · 📍 Pinned' : ''}
                   </p>
 
                   <div className="flex items-center gap-1.5 text-xs text-neutral-400 mt-2">
@@ -275,7 +280,7 @@ export const AddressesPage: React.FC = () => {
               </label>
               <select
                 value={formData.area}
-                onChange={e => setFormData({ ...formData, area: e.target.value })}
+                onChange={e => setFormData({ ...formData, area: e.target.value, lat: undefined, lng: undefined })}
                 className="w-full px-3 py-2 text-sm border border-neutral-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#FF3B14]"
               >
                 <DistrictOptions />
@@ -295,6 +300,22 @@ export const AddressesPage: React.FC = () => {
                 className="w-full px-3 py-2 text-sm border border-neutral-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF3B14]"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-neutral-700 mb-1">
+              Pin this address on the map (recommended)
+            </label>
+            <AddressPinPicker
+              district={formData.area}
+              value={typeof formData.lat === 'number' && typeof formData.lng === 'number' ? { lat: formData.lat, lng: formData.lng } : null}
+              onChange={p => setFormData(f => ({ ...f, lat: p.lat, lng: p.lng }))}
+            />
+            <p className="mt-1.5 text-[11px] text-neutral-500">
+              {typeof formData.lat === 'number'
+                ? 'Pinned. We will use this spot to check delivery range and guide the rider.'
+                : 'With a pin, checkout can check delivery range for you and the rider finds you faster.'}
+            </p>
           </div>
 
           <div>

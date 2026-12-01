@@ -1,12 +1,12 @@
 import React, { createContext, useContext, useState } from 'react';
-import { ALL_BANGLADESH, BD_DISTRICTS, districtOf } from '../data/bangladeshLocations';
+import { ALL_BANGLADESH, LAUNCH_DISTRICTS, districtOf } from '../data/bangladeshLocations';
 import { getCurrentPosition, LatLng } from '../services/nearby';
 import { reverseGeocodeBariKoi } from '../services/barikoiService';
 
 const DEFAULT_LOCATION = ALL_BANGLADESH;
 
-/** Every district of Bangladesh (no "All Bangladesh" option). */
-export const BD_LOCATIONS: string[] = [...BD_DISTRICTS];
+/** Only the launch cities (Narsingdi, Chattogram, Cox's Bazar, Sylhet). See LAUNCH_CITIES. */
+export const BD_LOCATIONS: string[] = [...LAUNCH_DISTRICTS];
 
 interface LocationContextType {
   selectedLocation: string;
@@ -16,6 +16,8 @@ interface LocationContextType {
   userCoords: LatLng | null;
   nearMeLoading: boolean;
   nearMeError: string;
+  /** True when "Near me" found the customer outside every launch city. */
+  outOfCoverage: boolean;
   /** Ask for the device location, detect the district with Barikoi and switch Near me on. */
   enableNearMe: () => Promise<void>;
   disableNearMe: () => void;
@@ -58,10 +60,12 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [userCoords, setUserCoords] = useState<LatLng | null>(readNearMe);
   const [nearMeLoading, setNearMeLoading] = useState(false);
   const [nearMeError, setNearMeError] = useState('');
+  const [outOfCoverage, setOutOfCoverage] = useState(false);
 
   const enableNearMe = async () => {
     setNearMeLoading(true);
     setNearMeError('');
+    setOutOfCoverage(false);
     try {
       const pos = await getCurrentPosition();
       setUserCoords(pos);
@@ -74,6 +78,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const place = await reverseGeocodeBariKoi(pos.lat, pos.lng);
       const district = districtOf(place.district || place.city);
       if (district && BD_LOCATIONS.includes(district)) setSelectedLocation(district);
+      else setOutOfCoverage(true); // customer is not in a launch city yet
     } catch (err) {
       setNearMeError(err instanceof Error ? err.message : 'Could not get your location.');
     } finally {
@@ -84,6 +89,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const disableNearMe = () => {
     setUserCoords(null);
     setNearMeError('');
+    setOutOfCoverage(false);
     try {
       sessionStorage.removeItem(NEAR_ME_KEY);
     } catch {
@@ -100,6 +106,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         userCoords,
         nearMeLoading,
         nearMeError,
+        outOfCoverage,
         enableNearMe,
         disableNearMe,
       }}

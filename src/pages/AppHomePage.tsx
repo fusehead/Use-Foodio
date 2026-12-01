@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, MapPin, ChevronRight, Star, Clock, Bike, User, Store, ShoppingBag, Navigation } from 'lucide-react';
+import { Search, MapPin, ChevronRight, Star, Clock, Bike, User, Store, ShoppingBag, Navigation, Bell } from 'lucide-react';
 import { LocationSelector } from '../components/restaurants/LocationSelector';
 import { useLocation } from '../context/LocationContext';
 import { useAuth } from '../context/AuthContext';
@@ -89,7 +89,7 @@ const RowCard: React.FC<{ r: Restaurant }> = ({ r }) => (
 export const AppHomePage: React.FC = () => {
   const navigate = useNavigate();
   const { selectedLocation, setSelectedLocation, userCoords, nearMeLoading, enableNearMe, disableNearMe } = useLocation();
-  const { isLoggedIn, user } = useAuth() as any;
+  const { isLoggedIn, user, unreadNotificationCount } = useAuth() as any;
   const { itemCount } = useCart();
   const [restaurants, setRestaurants] = useState<Restaurant[]>(() => getStoredRestaurants());
 
@@ -149,6 +149,19 @@ export const AppHomePage: React.FC = () => {
             <LocationSelector compact className="mt-0.5" />
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate(isLoggedIn ? '/account/notifications' : '/login')}
+              className="relative w-10 h-10 rounded-full bg-white/20 text-white flex items-center justify-center active:bg-white/30"
+              aria-label={`Notifications${unreadNotificationCount > 0 ? `, ${unreadNotificationCount} unread` : ''}`}
+            >
+              <Bell className={`w-5 h-5 ${isLoggedIn && unreadNotificationCount > 0 ? 'fd-bell' : ''}`} />
+              {isLoggedIn && unreadNotificationCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-white text-[#FF3B14] text-[10px] font-black flex items-center justify-center ring-2 ring-[#FF5A0F]">
+                  {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => navigate(isLoggedIn ? '/account/orders' : '/login')}

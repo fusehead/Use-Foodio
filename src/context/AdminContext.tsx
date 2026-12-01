@@ -29,6 +29,8 @@ import {
 import { MenuItem } from '../types';
 import { subscribeAllRiderReviews, summarizeReviews } from '../services/riderReviews';
 import { docToAdminOrder } from '../services/adminStats';
+import { useCityStates, saveCityOpen } from '../services/serviceAreas';
+import { districtOf } from '../data/bangladeshLocations';
 import { saveCommissionRate } from '../services/commissionRates';
 import { subscribeCustomers, setCustomerStatus, CustomerRecord } from '../services/customerDirectory';
 import { subscribeAllKyc, setRiderKycStatus, RiderKyc } from '../services/riderKyc';
@@ -205,7 +207,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setStaffProfile(null);
         setIsSuperAdmin(true);
         setIsAdminAuthenticated(true);
-        setCurrentAdmin(prev => ({ ...prev, id: fbUser.uid, name: prev.role === 'Super Admin' && prev.name ? prev.name : 'Super Admin', email: fbUser.email || ADMIN_EMAIL, role: 'Super Admin' as AdminRole }));
+        // Super Admin is always shown as "Foodio" (replaces any old name saved in this browser)
+        setCurrentAdmin(prev => ({ ...prev, id: fbUser.uid, name: 'Foodio', email: fbUser.email || ADMIN_EMAIL, role: 'Super Admin' as AdminRole }));
         // One-time: move partner/rider accounts saved by the OLD browser-based system into Firebase.
         if (!legacyMigrationStarted.current) {
           legacyMigrationStarted.current = true;
@@ -364,10 +367,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return saved ? JSON.parse(saved) : initialCategories;
   });
 
-  const [serviceAreas, setServiceAreas] = useState<AdminServiceArea[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_areas');
-    return saved ? JSON.parse(saved) : initialServiceAreas;
-  });
+  // Service areas: one zone per launch city. The on/off switch lives in Firestore (settings/serviceAreas)
+  // so customers see it too; counts are worked out live from restaurants / riders / orders below.
+  const cityStates = useCityStates();
 
   const [notifications, setNotifications] = useState<AdminPlatformNotification[]>(() => {
     const saved = localStorage.getItem('foodio_admin_notifications');
@@ -436,10 +438,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     localStorage.setItem('foodio_admin_categories', JSON.stringify(categories));
   }, [categories]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_areas', JSON.stringify(serviceAreas));
-  }, [serviceAreas]);
 
   useEffect(() => {
     localStorage.setItem('foodio_admin_notifications', JSON.stringify(notifications));
@@ -995,13 +993,16 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     addLog('Deleted Category', 'Category', categoryId, c?.name || categoryId, `Category deleted.`);
   };
 
-  // Service Areas
+  // Service Areas: the switch is saved to Firestore so it reaches every customer (not just this browser).
   const updateServiceArea = (areaId: string, status: AdminServiceArea['status'], deliveryAvailable: boolean) => {
-    setServiceAreas(prev =>
-      prev.map(a => (a.id === areaId ? { ...a, status, deliveryAvailable } : a))
-    );
-    const a = serviceAreas.find(x => x.id === areaId);
-    addLog('Updated Service Area Zone', 'Settings', areaId, a?.name || areaId, `Status: ${status}, Delivery: ${deliveryAvailable ? 'Available' : 'Paused'}`);
+    const a = initialServiceAreas.find(x => x.id === areaId);
+    if (!a) return;
+    const open = status === 'Operational' && deliveryAvailable;
+    saveCityOpen(a.name, open).catch(err => {
+      console.warn('Could not save city switch:', err);
+      alert('Could NOT save the city switch to the cloud, so customers still see the old setting. Check the internet connection and that you are signed in as admin, then try again.');
+    });
+    addLog('Updated Service Area', 'Settings', areaId, a.name, `Ordering: ${open ? 'ON' : 'PAUSED'} for customers`);
   };
 
   // Notifications
@@ -1151,7 +1152,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     localStorage.removeItem('foodio_admin_reviews');
     localStorage.removeItem('foodio_admin_offers');
     localStorage.removeItem('foodio_admin_categories');
-    localStorage.removeItem('foodio_admin_areas');
     localStorage.removeItem('foodio_admin_notifications');
     localStorage.removeItem('foodio_admin_activity_logs');
     localStorage.removeItem('foodio_admin_settings');
@@ -1167,7 +1167,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setReviews(initialReviews);
     setOffers(initialOffers);
     setCategories(initialCategories);
-    setServiceAreas(initialServiceAreas);
     setNotifications(initialPlatformNotifications);
     setActivityLogs(initialActivityLogs);
     setSettings(initialPlatformSettings);
@@ -1358,6 +1357,22 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } as AdminRider;
     });
   }, [riders, riderAccounts, kycList]);
+
+  // Service areas as shown in the admin panel: switch from Firestore + live counts per city.
+  const serviceAreas = useMemo<AdminServiceArea[]>(() => {
+    const done = new Set(['DELIVERED', 'CANCELLED']);
+    return initialServiceAreas.map(z => {
+      const open = cityStates[z.name]?.open ?? true;
+      return {
+        ...z,
+        restaurantsCount: restaurants.filter(r => districtOf(r.area) === z.name).length,
+        ridersCount: allRiders.filter(r => r.serviceArea.some(a => districtOf(a) === z.name)).length,
+        activeOrders: orders.filter(o => !done.has(o.status) && (o.cityId || districtOf(o.customer.area)) === z.name).length,
+        deliveryAvailable: open,
+        status: open ? ('Operational' as const) : ('Suspended' as const),
+      };
+    });
+  }, [cityStates, restaurants, allRiders, orders]);
 
   // Cloud customers + order totals (matched by phone number). Older browser-only records are kept below them.
   const allCustomers = useMemo<AdminCustomer[]>(() => {

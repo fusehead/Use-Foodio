@@ -321,7 +321,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) return;
     const def = next.find(a => a.isDefault) || next[0];
     saveProfile(user.id, {
-      addresses: next.map(a => ({ label: a.label, name: a.name, phone: a.phone, area: a.area, address: a.address, isDefault: !!a.isDefault })),
+      addresses: next.map(a => ({
+        label: a.label,
+        name: a.name,
+        phone: a.phone,
+        area: a.area,
+        address: a.address,
+        isDefault: !!a.isDefault,
+        ...(typeof a.lat === 'number' && typeof a.lng === 'number' ? { lat: a.lat, lng: a.lng } : {}),
+      })),
       savedAddressesCount: next.length,
       area: def?.area || '',
       address: def?.address || '',

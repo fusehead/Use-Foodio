@@ -5,6 +5,7 @@ import { AdminLayout } from '../../components/admin/AdminLayout';
 import { AdminStatusBadge } from '../../components/admin/AdminStatusBadge';
 import { AssignRiderModal, ConfirmModal } from '../../components/admin/AdminModals';
 import { OrderLifecycleStatus } from '../../types/admin';
+import { AdminCitySelect, orderCity } from '../../components/admin/AdminCitySelect';
 import {
   ShoppingBag,
   Search,
@@ -27,6 +28,7 @@ export const AdminOrdersPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRestaurant, setSelectedRestaurant] = useState<string>('ALL');
   const [selectedPayment, setSelectedPayment] = useState<string>('ALL');
+  const [selectedCity, setSelectedCity] = useState<string>('ALL');
 
   // Modals state
   const [assignModal, setAssignModal] = useState<{ open: boolean; orderId: string; orderNumber: string }>({
@@ -65,7 +67,9 @@ export const AdminOrdersPage: React.FC = () => {
     const matchesPayment =
       selectedPayment === 'ALL' ? true : ord.paymentMethod === selectedPayment;
 
-    return matchesTab && matchesSearch && matchesRest && matchesPayment;
+    const matchesCity = selectedCity === 'ALL' ? true : orderCity(ord) === selectedCity;
+
+    return matchesTab && matchesSearch && matchesRest && matchesPayment && matchesCity;
   });
 
   const handleExportCSV = () => {
@@ -130,7 +134,7 @@ export const AdminOrdersPage: React.FC = () => {
         </div>
 
         {/* FILTERS & SEARCH BAR */}
-        <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
           {/* Search Input */}
           <div className="relative">
             <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -141,6 +145,11 @@ export const AdminOrdersPage: React.FC = () => {
               onChange={e => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white placeholder-neutral-500 focus:outline-none focus:border-[#FF3B14]"
             />
+          </div>
+
+          {/* City Filter */}
+          <div>
+            <AdminCitySelect value={selectedCity} onChange={setSelectedCity} />
           </div>
 
           {/* Restaurant Filter */}
@@ -176,13 +185,14 @@ export const AdminOrdersPage: React.FC = () => {
 
           {/* Reset Filters */}
           <div className="flex items-center justify-end">
-            {(searchQuery || selectedRestaurant !== 'ALL' || selectedPayment !== 'ALL' || activeTab !== 'ALL') && (
+            {(searchQuery || selectedRestaurant !== 'ALL' || selectedPayment !== 'ALL' || selectedCity !== 'ALL' || activeTab !== 'ALL') && (
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery('');
                   setSelectedRestaurant('ALL');
                   setSelectedPayment('ALL');
+                  setSelectedCity('ALL');
                   setActiveTab('ALL');
                   setSearchParams({});
                 }}

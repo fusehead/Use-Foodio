@@ -1,4 +1,4 @@
-import { BD_DIVISIONS } from './bangladeshLocations';
+import { LAUNCH_CITIES } from './bangladeshLocations';
 import {
   AdminUser,
   AdminOrder,
@@ -20,7 +20,7 @@ import {
 
 export const initialAdminUser: AdminUser = {
   id: 'admin-master',
-  name: 'Super Admin',
+  name: 'Foodio',
   email: 'ahnaf.mahir@usefoodio.com',
   role: 'Super Admin',
   phone: '+880 1712-000000',
@@ -76,11 +76,12 @@ export const initialCategories: AdminCategory[] = [
 ];
 
 // Service areas: the 8 divisions of Bangladesh (districts listed as sub-areas)
-export const initialServiceAreas: AdminServiceArea[] = BD_DIVISIONS.map((div, i) => ({
+/** One zone per launch city, so the admin can switch each city on / off on its own. */
+export const initialServiceAreas: AdminServiceArea[] = LAUNCH_CITIES.filter(c => c.isActive).map((c, i) => ({
   id: `ZONE-${String(i + 1).padStart(2, '0')}`,
-  name: div.name,
-  bengaliName: div.bn,
-  subDistricts: div.districts.map(x => x.name),
+  name: c.district,
+  bengaliName: c.bn,
+  subDistricts: [],
   restaurantsCount: 0,
   ridersCount: 0,
   activeOrders: 0,

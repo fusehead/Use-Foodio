@@ -13,6 +13,7 @@ import {
   LogOut,
   ChevronRight,
   Phone,
+  Bell,
 } from 'lucide-react';
 
 interface AccountLayoutProps {
@@ -48,6 +49,7 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({ children }) => {
     { label: 'Overview', path: '/account', end: true, icon: <LayoutDashboard className="w-4 h-4" /> },
     { label: 'My Orders', path: '/account/orders', end: false, icon: <ShoppingBag className="w-4 h-4" /> },
     { label: 'Favorites', path: '/account/favorites', end: true, icon: <Heart className="w-4 h-4" /> },
+    { label: 'Notifications', path: '/account/notifications', end: true, icon: <Bell className="w-4 h-4" /> },
     { label: 'Saved Addresses', path: '/account/addresses', end: true, icon: <MapPin className="w-4 h-4" /> },
     { label: 'Profile', path: '/account/profile', end: true, icon: <User className="w-4 h-4" /> },
     { label: 'Settings', path: '/account/settings', end: true, icon: <Settings className="w-4 h-4" /> },

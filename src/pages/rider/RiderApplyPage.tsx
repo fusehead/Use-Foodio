@@ -16,9 +16,9 @@ import {
   AlertCircle,
   FileText,
 } from 'lucide-react';
-import { BD_DISTRICTS } from '../../data/bangladeshLocations';
+import { LAUNCH_DISTRICTS } from '../../data/bangladeshLocations';
 
-const availableAreas = BD_DISTRICTS;
+const availableAreas = LAUNCH_DISTRICTS;
 
 export const RiderApplyPage: React.FC = () => {
   const {

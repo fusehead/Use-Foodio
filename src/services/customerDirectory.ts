@@ -19,7 +19,7 @@ export interface CustomerRecord {
   area?: string;
   address?: string;
   savedAddressesCount?: number;
-  addresses?: { label: string; name: string; phone: string; area: string; address: string; isDefault?: boolean }[];
+  addresses?: { label: string; name: string; phone: string; area: string; address: string; isDefault?: boolean; lat?: number; lng?: number }[];
 }
 
 export function subscribeCustomers(onData: (c: CustomerRecord[]) => void): Unsubscribe {

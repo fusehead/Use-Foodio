@@ -48,11 +48,11 @@ export const AdminAreasPage: React.FC = () => {
             <div className="flex items-center gap-2.5">
               <h1 className="text-xl sm:text-2xl font-black text-white">Bangladesh Service Areas & Coverage</h1>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                7 Municipal Upazilas
+                Launch cities
               </span>
             </div>
             <p className="text-xs sm:text-sm text-neutral-400 mt-1">
-              Configure operational geofences, base courier fees, delivery availability switches, and fleet densities.
+              Switch each launch city on or off. When a city is paused, customers there cannot place new orders. The switch is saved to the cloud and reaches the customer app straight away.
             </p>
           </div>
 
@@ -80,7 +80,7 @@ export const AdminAreasPage: React.FC = () => {
               <Store className="w-4 h-4 text-sky-400" />
             </div>
             <p className="text-2xl font-black text-white">{totalRest}</p>
-            <span className="text-[10px] text-neutral-400">Across all upazilas</span>
+            <span className="text-[10px] text-neutral-400">Across launch cities</span>
           </div>
 
           <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl">
@@ -108,7 +108,7 @@ export const AdminAreasPage: React.FC = () => {
             <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search division or district (e.g. Dhaka, Sylhet...)"
+              placeholder="Search city (e.g. Sylhet, Cox's Bazar...)"
               value={search}
               onChange={e => setSearch(e.target.value)}
               className="w-full pl-9 pr-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white placeholder-neutral-500 focus:outline-none focus:border-[#FF3B14]"
@@ -166,24 +166,6 @@ export const AdminAreasPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Sub-districts / neighborhoods */}
-                  {area.subDistricts && area.subDistricts.length > 0 && (
-                    <div className="space-y-1 text-xs">
-                      <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">
-                        Sub-zones / Wards:
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {area.subDistricts.map(sub => (
-                          <span
-                            key={sub}
-                            className="px-2 py-0.5 rounded-md bg-neutral-950 border border-neutral-800 text-[10px] text-neutral-400"
-                          >
-                            {sub}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* Controls & Toggles */}

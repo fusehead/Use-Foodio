@@ -146,3 +146,41 @@ export const DISTRICT_COORDS: Record<string, { lat: number; lng: number }> = {
 export function coordsForDistrict(location: string | undefined | null): { lat: number; lng: number } {
   return DISTRICT_COORDS[districtOf(location)] || DHAKA_CENTER;
 }
+
+/**
+ * Launch cities: the only districts Foodio serves right now.
+ * To open a new city later, add a row here (district must match a name in BD_DIVISIONS).
+ * Set isActive:false to switch a city off (hidden from every picker) without deleting it.
+ * Note: the app spells Chittagong as "Chattogram".
+ */
+export interface LaunchCity {
+  district: string;
+  bn: string;
+  isActive: boolean;
+  /** Default delivery radius (km) around the city centre / restaurant. */
+  serviceRadiusKm: number;
+}
+
+export const LAUNCH_CITIES: LaunchCity[] = [
+  { district: 'Narsingdi', bn: 'নরসিংদী', isActive: true, serviceRadiusKm: 8 },
+  { district: 'Chattogram', bn: 'চট্টগ্রাম', isActive: true, serviceRadiusKm: 12 },
+  { district: "Cox's Bazar", bn: 'কক্সবাজার', isActive: true, serviceRadiusKm: 10 },
+  { district: 'Sylhet', bn: 'সিলেট', isActive: true, serviceRadiusKm: 10 },
+];
+
+export const LAUNCH_DISTRICTS: string[] = LAUNCH_CITIES.filter(c => c.isActive).map(c => c.district);
+
+/** Divisions trimmed to the launch districts only (used by every location picker). */
+export const LAUNCH_DIVISIONS: BdDivision[] = BD_DIVISIONS.map(div => ({
+  ...div,
+  districts: div.districts.filter(x => LAUNCH_DISTRICTS.includes(x.name)),
+})).filter(div => div.districts.length > 0);
+
+export function isLaunchDistrict(location: string | undefined | null): boolean {
+  return LAUNCH_DISTRICTS.includes(districtOf(location));
+}
+
+export function launchCityOf(location: string | undefined | null): LaunchCity | undefined {
+  const dist = districtOf(location);
+  return LAUNCH_CITIES.find(c => c.isActive && c.district === dist);
+}

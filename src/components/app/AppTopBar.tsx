@@ -18,6 +18,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/account\/addresses/, 'Addresses'],
   [/^\/account\/favorites/, 'Favorites'],
   [/^\/account\/settings/, 'Settings'],
+  [/^\/account\/notifications/, 'Notifications'],
   [/^\/account/, 'Account'],
   [/^\/privacy/, 'Privacy policy'],
   [/^\/terms/, 'Terms'],

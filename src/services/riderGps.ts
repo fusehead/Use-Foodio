@@ -31,7 +31,17 @@ function startWeb(onFix: (f: GpsFix) => void, onState: (s: GpsState) => void): (
   return () => navigator.geolocation.clearWatch(id);
 }
 
-export function startRiderGps(onFix: (f: GpsFix) => void, onState: (s: GpsState) => void): () => void {
+export interface GpsNotice {
+  /** Text of the ongoing notification in the Android rider app. */
+  title?: string;
+  message?: string;
+}
+
+export function startRiderGps(
+  onFix: (f: GpsFix) => void,
+  onState: (s: GpsState) => void,
+  notice?: GpsNotice
+): () => void {
   let stopWeb: (() => void) | null = null;
   let watcherId: string | null = null;
   let stopped = false;
@@ -42,8 +52,8 @@ export function startRiderGps(onFix: (f: GpsFix) => void, onState: (s: GpsState)
   } else {
     BackgroundGeolocation.addWatcher(
       {
-        backgroundTitle: 'Foodio delivery in progress',
-        backgroundMessage: 'Sharing your live location with the customer',
+        backgroundTitle: notice?.title || 'Foodio delivery in progress',
+        backgroundMessage: notice?.message || 'Sharing your live location with the customer',
         requestPermissions: true,
         stale: false,
         distanceFilter: 8,

@@ -4,6 +4,7 @@
  */
 import { AdminOrder, OrderLifecycleStatus } from '../types/admin';
 import { orderLedger } from './ledger';
+import { districtOf } from '../data/bangladeshLocations';
 
 // ---------------------------------------------------------------------------
 // Firestore order document -> AdminOrder
@@ -76,6 +77,7 @@ export function docToAdminOrder(d: any): AdminOrder {
     status: deriveStatus(d),
     createdAt: d.createdAt || '',
     createdAtMs: typeof d.createdAtMs === 'number' ? d.createdAtMs : undefined,
+    cityId: d.cityId || districtOf(d.area || addr.area || ''),
     completed: d.restaurantStatus === 'completed',
     promoCode: d.promoCode || '',
     estimatedDeliveryTime: '25-35 min',

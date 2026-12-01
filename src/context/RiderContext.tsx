@@ -33,9 +33,13 @@ import {
   subscribePortalSession,
   portalErrorMessage,
   setRiderPresence,
+  setRiderLocation,
   RiderProfile as RiderPortalAccount,
 } from '../services/portalAuth';
 import { auth } from '../services/firebase';
+import { startRiderGps, GpsState } from '../services/riderGps';
+import { checkOrderForRider } from '../services/dispatch';
+import { haversineKm } from '../services/nearby';
 import { subscribeOwnKyc, submitRiderKyc, saveRiderAvatar, RiderKyc } from '../services/riderKyc';
 import {
   recordRiderEarning,
@@ -82,6 +86,9 @@ interface RiderContextType {
 
   // Deliveries & State Machine
   availableRequests: RiderDelivery[];
+  /** Rider's live position (null until GPS gives a fix) and GPS state: requests are shown only within 2 km of the restaurant. */
+  riderPos: { lat: number; lng: number } | null;
+  gpsState: GpsState;
   activeDelivery: RiderDelivery | null;
   deliveryHistory: RiderDelivery[];
   acceptDelivery: (id: string) => boolean;
@@ -728,40 +735,70 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return deliveryHistory.find(d => d.id === id);
   };
 
-  // Notifications
-  // Realtime (Firestore): restaurant-accepted orders waiting for a rider
+  // Rider GPS while online and free: needed to find requests within 2 km of a restaurant.
+  const [riderPos, setRiderPos] = useState<{ lat: number; lng: number } | null>(null);
+  const [gpsState, setGpsState] = useState<GpsState>('idle');
+  const lastSentRef = useRef<{ lat: number; lng: number; t: number } | null>(null);
   useEffect(() => {
     if (!isRiderLoggedIn || riderStatus !== 'online' || activeDelivery) return;
+    const stop = startRiderGps(
+      fix => {
+        const p = { lat: fix.lat, lng: fix.lng };
+        setRiderPos(p);
+        // Share the position with Foodio at most every 30 s (or after moving ~100 m).
+        const uid = auth.currentUser?.uid;
+        const last = lastSentRef.current;
+        const now = Date.now();
+        if (uid && (!last || now - last.t > 30000 || haversineKm(last, p) > 0.1)) {
+          lastSentRef.current = { ...p, t: now };
+          setRiderLocation(uid, p.lat, p.lng).catch(() => {});
+        }
+      },
+      setGpsState,
+      { title: 'Foodio rider is online', message: 'Finding delivery requests near you' }
+    );
+    return stop;
+  }, [isRiderLoggedIn, riderStatus, activeDelivery]);
 
-    const known = new Set<string>();
-    const unsub = subscribeAvailableDeliveries(docs => {
-      const mapped = docs
-        .map(docToRiderDelivery)
-        .filter(m => !declinedIds.current.has(m.id));
-
-      const fresh = mapped.filter(m => !known.has(m.id));
-      mapped.forEach(m => known.add(m.id));
-
-      setAvailableRequests(mapped);
-
-      if (fresh.length > 0) {
-        const f = fresh[0];
-        setNotifications(prev => [
-          {
-            id: `rnotif_${Date.now()}`,
-            title: `🛵 New Delivery Request #${f.orderId}`,
-            message: `Pickup from ${f.restaurant.name} (${f.restaurant.area}). Earn ৳${f.earning.total}.`,
-            time: 'Just now',
-            read: false,
-            type: 'request',
-            link: '/rider/deliveries',
-          } as RiderNotification,
-          ...prev,
-        ]);
-      }
-    });
+  // Realtime (Firestore): restaurant-accepted orders waiting for a rider.
+  const [requestDocs, setRequestDocs] = useState<any[]>([]);
+  const knownRequestIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isRiderLoggedIn || riderStatus !== 'online' || activeDelivery) return;
+    const unsub = subscribeAvailableDeliveries(setRequestDocs);
     return () => unsub();
   }, [isRiderLoggedIn, riderStatus, activeDelivery]);
+
+  // Only requests within 2 km of the restaurant are "called" to this rider.
+  useEffect(() => {
+    if (!isRiderLoggedIn || riderStatus !== 'online' || activeDelivery) return;
+    const mapped = requestDocs
+      .filter(d => checkOrderForRider(d, riderPos).visible)
+      .map(docToRiderDelivery)
+      .filter(m => !declinedIds.current.has(m.id));
+
+    const known = knownRequestIds.current;
+    const fresh = mapped.filter(m => !known.has(m.id));
+    mapped.forEach(m => known.add(m.id));
+
+    setAvailableRequests(mapped);
+
+    if (fresh.length > 0) {
+      const f = fresh[0];
+      setNotifications(prev => [
+        {
+          id: `rnotif_${Date.now()}`,
+          title: `🛵 New Delivery Request #${f.orderId}`,
+          message: `Pickup from ${f.restaurant.name} (${f.restaurant.area}). Earn ৳${f.earning.total}.`,
+          time: 'Just now',
+          read: false,
+          type: 'request',
+          link: '/rider/deliveries',
+        } as RiderNotification,
+        ...prev,
+      ]);
+    }
+  }, [requestDocs, riderPos, isRiderLoggedIn, riderStatus, activeDelivery]);
 
   // Realtime (Firestore): follow the rider's own active order. If the restaurant hands the food over
   // (or cancels) from its side, the rider's screen moves forward / clears instead of staying stuck.
@@ -876,6 +913,8 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         toggleOnlineStatus,
         setRiderStatus,
         availableRequests,
+        riderPos,
+        gpsState,
         activeDelivery,
         deliveryHistory,
         acceptDelivery,

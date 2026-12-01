@@ -73,11 +73,18 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- City on/off switches (Admin -> Service Areas) ----------
+    // Everyone can read (customers need it at checkout). Admin or active staff can change it.
+    match /settings/serviceAreas {
+      allow read: if true;
+      allow create, update: if isOps();
+    }
+
     // ---------- Restaurants ----------
     // Anyone can browse. Only the admin can add / delete a restaurant; the admin or that restaurant's
     // own (active) partner account can update it.
     match /restaurants/{restaurantId} {
-      allow read: if isValidId(restaurantId);
+      allow get, list: if true;
       allow create: if isOps() && isValidId(restaurantId) && isValidRestaurant(request.resource.data);
       allow update: if (isOps() || isActivePartnerFor(restaurantId))
         && isValidId(restaurantId) && isValidRestaurant(request.resource.data);
@@ -119,11 +126,11 @@ service cloud.firestore {
       allow list: if isOps();
       allow create: if isOps();
       allow delete: if isAdmin();
-      // A rider can change ONLY their own online/lastSeen (live presence shown on the admin dashboard)
+      // A rider can change ONLY their own online/lastSeen/lat/lng/locAt (live presence + position used to find riders near a restaurant)
       // and their own profile photo (avatar, a small compressed image).
       allow update: if isOps()
         || (request.auth != null && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['online', 'lastSeen', 'avatar'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['online', 'lastSeen', 'avatar', 'lat', 'lng', 'locAt'])
             && (!('avatar' in request.resource.data.diff(resource.data).affectedKeys())
                 || (request.resource.data.avatar is string
                     && request.resource.data.avatar.size() < 200000

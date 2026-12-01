@@ -4,6 +4,7 @@ import { AccountLayout } from '../../components/account/AccountLayout';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { Button } from '../../components/common/Button';
+import { IS_APP } from '../../appMode';
 import { EmptyState } from '../../components/common/EmptyState';
 import { RateRiderCard } from '../../components/account/RateRiderCard';
 import {
@@ -72,11 +73,31 @@ export const OrderDetailsPage: React.FC = () => {
     }, 1000);
   };
 
+  const STATUS_LABEL: Record<string, string> = {
+    received: 'Order placed',
+    preparing: 'Preparing',
+    picked_up: 'Picked up',
+    on_the_way: 'On the way',
+    delivered: 'Delivered',
+    cancelled: 'Cancelled',
+  };
+  const STATUS_EMOJI: Record<string, string> = {
+    received: '🧾', preparing: '👨‍🍳', picked_up: '📦', on_the_way: '🛵', delivered: '🎉', cancelled: '😕',
+  };
+  const statusLabel = STATUS_LABEL[order.status] || order.status;
+  const heroEmoji = STATUS_EMOJI[order.status] || '🍽️';
+  const heroBg =
+    order.status === 'delivered'
+      ? 'from-emerald-500 to-emerald-600'
+      : order.status === 'cancelled'
+      ? 'from-neutral-800 to-neutral-900'
+      : 'from-[#FF3B14] to-[#FF7A00]';
+
   return (
     <AccountLayout>
-      <div className="space-y-6">
-        {/* Breadcrumb Navigation */}
-        <div className="flex items-center gap-1.5 text-xs text-neutral-400 font-medium">
+      <div className="space-y-5">
+        {/* Breadcrumb Navigation (website only) */}
+        <div className={`items-center gap-1.5 text-xs text-neutral-400 font-medium ${IS_APP ? 'hidden' : 'flex'}`}>
           <Link to="/account/orders" className="hover:text-neutral-900 transition-colors">
             My Orders
           </Link>
@@ -84,60 +105,70 @@ export const OrderDetailsPage: React.FC = () => {
           <span className="text-neutral-900 font-semibold">Order #{order.id}</span>
         </div>
 
-        {/* Top Header Card */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-neutral-400">Order</span>
-              <h1 className="text-2xl font-extrabold text-neutral-900 tracking-tight">
-                #{order.id}
-              </h1>
-              <span
-                className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                  order.status === 'delivered'
-                    ? 'bg-emerald-50 text-emerald-600 border border-emerald-200/60'
-                    : isActive
-                    ? 'bg-orange-50 text-[#FF3B14] border border-orange-200/60'
-                    : 'bg-neutral-100 text-neutral-500'
-                }`}
-              >
-                {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
-              </span>
+        {/* Status hero */}
+        <div className={`fd-rise relative overflow-hidden rounded-3xl bg-gradient-to-br ${heroBg} text-white p-5 sm:p-7 shadow-[0_12px_30px_rgba(255,59,20,.18)]`}>
+          <div className="absolute -right-10 -top-12 w-48 h-48 rounded-full bg-white/10 blur-2xl pointer-events-none" aria-hidden="true" />
+          <div className="absolute -left-12 -bottom-16 w-52 h-52 rounded-full bg-black/10 blur-2xl pointer-events-none" aria-hidden="true" />
+          <div className="relative flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest bg-white/20 backdrop-blur-xs rounded-full px-2.5 py-1">
+                {isActive && (
+                  <span className="relative flex w-2 h-2">
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-white opacity-75 animate-ping" />
+                    <span className="relative inline-flex rounded-full w-2 h-2 bg-white" />
+                  </span>
+                )}
+                <span>{statusLabel}</span>
+              </div>
+              <h1 className="mt-3 text-2xl sm:text-3xl font-black tracking-tight">Order #{order.id}</h1>
+              <p className="mt-1 text-xs sm:text-sm text-white/85 flex items-center gap-1.5 min-w-0">
+                <Store className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{order.restaurantName}</span>
+              </p>
+              <p className="mt-0.5 text-[11px] text-white/70">Placed {order.createdAt}</p>
             </div>
-            <p className="text-xs text-neutral-500 mt-1">Placed on {order.createdAt}</p>
+            <div className="fd-pop w-14 h-14 shrink-0 rounded-2xl bg-white/20 backdrop-blur-xs border border-white/30 flex items-center justify-center text-3xl">
+              <span className={isActive ? 'fd-bob inline-block' : ''}>{heroEmoji}</span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative mt-5 flex items-end justify-between gap-3">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-white/70">Total</div>
+              <div className="text-3xl font-black tabular-nums leading-none mt-1">৳{order.total}</div>
+            </div>
             {isActive && (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Bike className="w-4 h-4" />}
+              <button
+                type="button"
                 onClick={() => navigate(`/account/orders/${order.id}/track`)}
+                className="inline-flex items-center gap-1.5 bg-white text-[#FF3B14] text-xs font-extrabold rounded-xl px-4 py-2.5 shadow-lg active:scale-95 transition-transform"
               >
-                Track Live Order
-              </Button>
+                <Bike className="w-4 h-4" />
+                Track order
+              </button>
             )}
-
-            <Button
-              variant="outline"
-              size="sm"
-              icon={downloadSuccess ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Download className="w-4 h-4" />}
-              loading={downloading}
-              onClick={handleDownloadReceipt}
-            >
-              {downloadSuccess ? 'Receipt Saved!' : 'Download Receipt'}
-            </Button>
-
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<RotateCcw className="w-4 h-4" />}
-              onClick={handleReorder}
-            >
-              Reorder
-            </Button>
           </div>
+        </div>
+
+        {/* Quick actions */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<RotateCcw className="w-4 h-4" />}
+            onClick={handleReorder}
+          >
+            Reorder
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={downloadSuccess ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Download className="w-4 h-4" />}
+            loading={downloading}
+            onClick={handleDownloadReceipt}
+          >
+            {downloadSuccess ? 'Receipt saved!' : 'Receipt'}
+          </Button>
         </div>
 
         <RateRiderCard order={order} />
@@ -145,7 +176,7 @@ export const OrderDetailsPage: React.FC = () => {
         {/* Two-Column Details */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Column: Ordered Items (7 Cols) */}
-          <div className="lg:col-span-7 bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-4">
+          <div className="lg:col-span-7 bg-white rounded-3xl p-6 border border-neutral-100 shadow-[0_6px_20px_rgba(17,20,24,.06)] space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-neutral-100 font-bold text-sm text-neutral-900">
               <Store className="w-4 h-4 text-[#FF3B14]" />
               <span>Items from {order.restaurantName}</span>
@@ -158,7 +189,7 @@ export const OrderDetailsPage: React.FC = () => {
                     <img
                       src={ci.item.image}
                       alt={ci.item.name}
-                      className="w-14 h-14 rounded-xl object-cover border border-neutral-100 shrink-0"
+                      className="w-14 h-14 rounded-2xl object-cover bg-neutral-100 shrink-0"
                     />
                     <div className="min-w-0">
                       <h4 className="text-xs sm:text-sm font-bold text-neutral-900 truncate">
@@ -196,7 +227,7 @@ export const OrderDetailsPage: React.FC = () => {
                 </div>
               )}
               <div className="pt-2 border-t border-neutral-200 flex justify-between font-extrabold text-sm text-neutral-900">
-                <span>Total Paid</span>
+                <span>{order.paymentMethod === 'cod' && order.status !== 'delivered' ? 'Total to pay' : 'Total'}</span>
                 <span className="text-[#FF3B14] text-base">৳{order.total}</span>
               </div>
             </div>
@@ -205,7 +236,7 @@ export const OrderDetailsPage: React.FC = () => {
           {/* Right Column: Delivery & Payment Details (5 Cols) */}
           <div className="lg:col-span-5 space-y-6">
             {/* Delivery Address Card */}
-            <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-3">
+            <div className="bg-white rounded-3xl p-6 border border-neutral-100 shadow-[0_6px_20px_rgba(17,20,24,.06)] space-y-3">
               <div className="flex items-center gap-2 pb-2 border-b border-neutral-100 font-bold text-sm text-neutral-900">
                 <MapPin className="w-4 h-4 text-[#FF3B14]" />
                 <span>Delivery Destination</span>
@@ -223,7 +254,7 @@ export const OrderDetailsPage: React.FC = () => {
             </div>
 
             {/* Payment Info Card */}
-            <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-3">
+            <div className="bg-white rounded-3xl p-6 border border-neutral-100 shadow-[0_6px_20px_rgba(17,20,24,.06)] space-y-3">
               <div className="flex items-center gap-2 pb-2 border-b border-neutral-100 font-bold text-sm text-neutral-900">
                 <CreditCard className="w-4 h-4 text-[#FF3B14]" />
                 <span>Payment Information</span>
@@ -238,7 +269,7 @@ export const OrderDetailsPage: React.FC = () => {
                 </div>
                 <div className="text-emerald-600 font-medium flex items-center gap-1 mt-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Payment status confirmed</span>
+                  <span>{order.paymentMethod === 'cod' && order.status !== 'delivered' ? 'Pay the rider when your food arrives' : 'Payment confirmed'}</span>
                 </div>
               </div>
             </div>

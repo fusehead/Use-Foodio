@@ -129,6 +129,8 @@ jobs:
             cp android-res/debug.keystore ~/.android/debug.keystore
             echo "WARNING: signing with the public debug.keystore from the repo"
           fi
+          echo "=== SHA-1 of the signing keystore (add this in Firebase -> Project settings -> Android app -> Add fingerprint) ==="
+          keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android 2>&1 | grep -E "SHA1|SHA256" || echo "could not read keystore"
           sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" android/app/build.gradle
           sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
@@ -151,6 +153,12 @@ jobs:
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           echo "=== The SHA-1 this APK is really signed with (must be in Firebase -> Project settings -> your Android app) ==="
+          APKSIGNER=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK" | grep -E "SHA-1|SHA-256" || true
+          else
+            echo "apksigner not found"
+          fi
           keytool -printcert -jarfile "$APK" | grep -E "SHA1|SHA-1" || true
           echo "=== Web client id the app will use for Google sign-in ==="
           grep -rh "default_web_client_id" android/app/build/generated/res 2>/dev/null | head -2 || true

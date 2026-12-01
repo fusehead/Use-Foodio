@@ -248,7 +248,12 @@ export async function setRiderPresence(uid: string, online: boolean): Promise<vo
   await setDoc(doc(db, RIDERS_COLLECTION, uid), { online, lastSeen: Date.now() }, { merge: true });
 }
 
-export type RiderAccountLive = RiderProfile & { online?: boolean; lastSeen?: number };
+/** Rider app: publish the rider's current position (used to find riders near a restaurant). */
+export async function setRiderLocation(uid: string, lat: number, lng: number): Promise<void> {
+  await setDoc(doc(db, RIDERS_COLLECTION, uid), { lat, lng, locAt: Date.now() }, { merge: true });
+}
+
+export type RiderAccountLive = RiderProfile & { online?: boolean; lastSeen?: number; lat?: number; lng?: number; locAt?: number };
 
 /** Admin: live list of all rider accounts, including who is online right now. */
 export function subscribeRiderAccounts(onData: (r: RiderAccountLive[]) => void): () => void {

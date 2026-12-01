@@ -86,6 +86,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ onCloseMobile }) => 
       items: [
         { label: 'Categories', path: '/admin/categories', icon: Grid },
         { label: 'Service Areas', path: '/admin/areas', icon: MapPin },
+        { label: 'Restaurant Locations', path: '/admin/restaurant-locations', icon: MapPin },
         { label: 'Notifications', path: '/admin/notifications', icon: Bell },
         { label: 'Reports', path: '/admin/reports', icon: BarChart3 },
       ],

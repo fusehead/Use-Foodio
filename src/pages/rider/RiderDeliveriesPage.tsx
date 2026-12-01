@@ -27,6 +27,8 @@ export const RiderDeliveriesPage: React.FC = () => {
     acceptDelivery,
     declineDelivery,
     activeDelivery,
+    riderPos,
+    gpsState,
   } = useRider();
 
   const navigate = useNavigate();
@@ -115,6 +117,16 @@ export const RiderDeliveriesPage: React.FC = () => {
           </div>
         )}
 
+        {riderStatus === 'online' && !activeDelivery && !riderPos && (
+          <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold rounded-2xl px-4 py-3">
+            {gpsState === 'denied'
+              ? 'Location is blocked. Allow location for Foodio Rider, otherwise you will not receive delivery requests.'
+              : gpsState === 'unsupported'
+              ? 'This device cannot share location, so delivery requests cannot be matched to you.'
+              : 'Finding your location... You get requests from restaurants within 2 km of you.'}
+          </div>
+        )}
+
         {/* REQUESTS LIST */}
         {availableRequests.length === 0 ? (
           <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-10 text-center space-y-4">
@@ -124,7 +136,7 @@ export const RiderDeliveriesPage: React.FC = () => {
             <div className="space-y-1 max-w-sm mx-auto">
               <h3 className="text-base font-bold text-white">No requests right now</h3>
               <p className="text-xs text-neutral-400">
-                You're in the queue for nearby orders. Stay online to receive incoming dispatches from Bangladesh restaurants.
+                You're in the queue. New orders from restaurants within 2 km of you will ring here. Stay online with location on.
               </p>
             </div>
           </div>
