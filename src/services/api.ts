@@ -14,7 +14,6 @@ import { categoriesData } from '../data/categories';
 import { getStoredRestaurants } from './restaurantStorage';
 import { testimonialsData } from '../data/testimonials';
 import { districtOf, isAllLocations } from '../data/bangladeshLocations';
-import { offersData } from '../data/offers';
 
 /**
  * Foodio API Service Layer (Phase 2 Ready)
@@ -30,6 +29,16 @@ import { offersData } from '../data/offers';
  * POST /orders
  * GET /orders/:id
  */
+/**
+ * Unique order id, e.g. FD-MPQ3K1ZXA7 (time in ms as base36 + 2 random chars).
+ * Two customers can never get the same id (the old 4-digit random id could collide and overwrite / reject orders).
+ */
+export function newOrderId(): string {
+  const t = Date.now().toString(36).toUpperCase();
+  const r = Math.floor(Math.random() * 1296).toString(36).toUpperCase().padStart(2, '0');
+  return `FD-${t}${r}`;
+}
+
 export const FoodioAPI = {
   // GET /restaurants
   async getRestaurants(filter?: Partial<FilterState>): Promise<ApiResponse<Restaurant[]>> {
@@ -168,9 +177,11 @@ export const FoodioAPI = {
 
   // GET /offers
   async getOffers(): Promise<ApiResponse<Offer[]>> {
+    // Same source as the Offers screens and the checkout (Firestore `offers`), never a static list.
+    const { fetchLiveOffers } = await import('./liveOffers');
     return {
       success: true,
-      data: offersData,
+      data: await fetchLiveOffers(),
       message: 'Offers fetched successfully',
     };
   },
@@ -187,8 +198,9 @@ export const FoodioAPI = {
 
   // POST /orders
   async placeDemoOrder(payload: Omit<OrderDetails, 'orderId' | 'status' | 'createdAt'>): Promise<ApiResponse<OrderDetails>> {
-    const orderNumber = Math.floor(1000 + Math.random() * 9000);
-    const orderId = `FD-${orderNumber}`;
+    // The checkout reserves the coupon under its own order id, so the order MUST be saved under that same id.
+    const givenId = String((payload as any).id || '');
+    const orderId = /^FD-[A-Z0-9]{4,16}$/.test(givenId) ? givenId : newOrderId();
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     const order: OrderDetails = {

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Tag, Copy, CheckCircle2, Clock, Percent, Bike, BadgeDollarSign, Sparkles } from 'lucide-react';
-import { offersData } from '../data/offers';
+import { DashOffersCard } from '../components/game/DashOffersCard';
+import { useLiveOffers } from '../services/liveOffers';
 import { Offer } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { getUsedPromoCodes } from '../services/promos';
@@ -24,6 +25,7 @@ const OfferIcon: React.FC<{ type: Offer['type'] }> = ({ type }) => {
 export const AppOffersPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { offers: offersData } = useLiveOffers();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [usedCodes, setUsedCodes] = useState<string[]>([]);
 
@@ -38,7 +40,7 @@ export const AppOffersPage: React.FC = () => {
     return () => {
       alive = false;
     };
-  }, [user?.id]);
+  }, [user?.id, offersData]);
 
   const visibleOffers = offersData.filter(o => !usedCodes.includes(o.code.toUpperCase()));
 
@@ -72,6 +74,7 @@ export const AppOffersPage: React.FC = () => {
 
       {/* ---------- Offer tickets ---------- */}
       <div className="mt-5 px-4 space-y-4">
+        <DashOffersCard />
         {visibleOffers.map((o, i) => (
           <div key={o.id} className="app-fade-up rounded-3xl overflow-hidden bg-white shadow-sm border border-neutral-100">
             {/* coloured top */}

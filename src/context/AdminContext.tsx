@@ -35,7 +35,7 @@ import { saveCommissionRate } from '../services/commissionRates';
 import { subscribeCustomers, setCustomerStatus, CustomerRecord } from '../services/customerDirectory';
 import { subscribeAllKyc, setRiderKycStatus, RiderKyc } from '../services/riderKyc';
 import { normalizePhone } from '../services/customerAuth';
-import { publishOffer, unpublishOffer, subscribePromoUsageCounts, promoKey, PromoDef } from '../services/promos';
+import { publishOffer, unpublishOffer, subscribePromoUsageCounts, promoKey, PromoDef, BUILTIN_PROMOS } from '../services/promos';
 import {
   getStoredRestaurants,
   addRestaurant as addRestaurantToStore,
@@ -145,6 +145,8 @@ interface AdminContextType {
   processSettlement: (settlementId: string) => void;
   moderateReview: (reviewId: string, status: AdminReview['status']) => void;
   createOffer: (offer: Omit<AdminOffer, 'id' | 'usageCount'>) => void;
+  /** Adds the built-in launch codes (WELCOME20, FREEDEL, STUDENT15, FEAST100) that are not in the list yet. Returns how many were added. */
+  addLaunchOffers: () => number;
   updateOfferStatus: (offerId: string, status: AdminOffer['status']) => void;
   deleteOffer: (offerId: string) => void;
   addCategory: (category: Omit<AdminCategory, 'id'>) => void;
@@ -915,6 +917,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     endDate: o.endDate,
     status: o.status,
     usageLimit: o.usageLimit,
+    listed: true,
   });
   const pushOffer = (o: AdminOffer, warn = false) => {
     publishOffer(toPromoDef(o)).catch(err => {
@@ -952,6 +955,34 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setOffers(prev => [newOffer, ...prev]);
     pushOffer(newOffer, true);
     addLog('Created Promotion Offer', 'Offer', newOffer.id, newOffer.code, `Campaign '${newOffer.title}' created with code ${newOffer.code}.`);
+  };
+
+  // The built-in launch codes already work when typed; adding them here puts them in the admin list AND on the
+  // customers' Offers screen (the built-ins only show there while no admin offer exists).
+  const addLaunchOffers = (): number => {
+    const have = new Set(offers.map(o => promoKey(o.code)));
+    const stamp = Date.now().toString().slice(-4);
+    const made: AdminOffer[] = Object.values(BUILTIN_PROMOS)
+      .filter(p => !have.has(promoKey(p.code)))
+      .map((p, i) => ({
+        id: `OFFER-${stamp}${i}${Math.random().toString(36).slice(2, 5)}`,
+        title: p.title,
+        code: p.code,
+        discountType: p.discountType,
+        discountAmount: p.discountAmount,
+        minOrder: p.minOrder,
+        maxDiscount: p.maxDiscount,
+        startDate: p.startDate,
+        endDate: p.endDate,
+        usageCount: 0,
+        usageLimit: p.usageLimit ?? 0,
+        status: 'Active' as const,
+      }));
+    if (made.length === 0) return 0;
+    setOffers(prev => [...made, ...prev]);
+    made.forEach(o => pushOffer(o, true));
+    addLog('Added Launch Promo Codes', 'Offer', 'launch-codes', 'launch-codes', `Added ${made.map(o => o.code).join(', ')}.`);
+    return made.length;
   };
 
   const updateOfferStatus = (offerId: string, status: AdminOffer['status']) => {
@@ -1471,6 +1502,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         processSettlement,
         moderateReview,
         createOffer,
+        addLaunchOffers,
         updateOfferStatus,
         deleteOffer,
         addCategory,

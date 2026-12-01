@@ -6,9 +6,9 @@ import { useCart } from '../context/CartContext';
 import { useLocation } from '../context/LocationContext';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/common/Button';
-import { FoodioAPI } from '../services/api';
+import { FoodioAPI, newOrderId } from '../services/api';
 import { getStoredRestaurants } from '../services/restaurantStorage';
-import { findPromo, hasUsedPromo, claimPromo, validatePromo, promoDiscount } from '../services/promos';
+import { findPromo, hasUsedPromo, isPromoExhausted, claimPromo, releasePromo, validatePromo, promoDiscount } from '../services/promos';
 import { OrderDetails, Order } from '../types';
 import { DistrictOptions } from '../components/common/DistrictOptions';
 import { AddressPinPicker } from '../components/maps/AddressPinPicker';
@@ -126,6 +126,11 @@ export const CheckoutPage: React.FC = () => {
         setPromoMsg(problem);
         return;
       }
+      if (await isPromoExhausted(promo)) {
+        resetPromo();
+        setPromoMsg('Sorry, this coupon has been fully claimed.');
+        return;
+      }
       if (await hasUsedPromo(user.id, promo.code)) {
         resetPromo();
         setPromoMsg('You have already used this coupon. Each coupon can be used once per customer.');
@@ -178,19 +183,24 @@ export const CheckoutPage: React.FC = () => {
 
     setLoading(true);
     setPlaceError(null);
+    let claimedCode = '';
     try {
-      const demoId = `FD-${Math.floor(1000 + Math.random() * 9000)}`;
+      const demoId = newOrderId();
 
       // One use per customer: reserve the coupon first (the database refuses a second use).
+      // If the order then fails, the coupon is given back (see releasePromo below).
       if (promoApplied && appliedCode) {
         try {
           await claimPromo(user?.id || '', appliedCode, demoId);
+          claimedCode = appliedCode;
         } catch (err: any) {
           resetPromo();
           setPromoMsg(
             err?.message === 'PROMO_ALREADY_USED'
               ? 'You have already used this coupon, so it was removed. Your order was NOT placed - please check the total and place it again.'
-              : 'Could not verify the coupon. Please try again.'
+              : err?.message === 'PROMO_LIMIT_REACHED'
+                ? 'Sorry, this coupon was just fully claimed, so it was removed. Your order was NOT placed - please check the total and place it again.'
+                : 'Could not verify the coupon. Please try again.'
           );
           return;
         }
@@ -254,10 +264,12 @@ export const CheckoutPage: React.FC = () => {
         setConfirmedOrder(res.data);
         clearCart();
       } else {
+        if (claimedCode) await releasePromo(user?.id || '', claimedCode);
         setPlaceError(res.message || 'Could not place the order. Please try again.');
       }
     } catch (err) {
       console.error('Place order failed:', err);
+      if (claimedCode) await releasePromo(user?.id || '', claimedCode);
       setPlaceError('Could not place the order. Please try again.');
     } finally {
       setLoading(false);
@@ -577,7 +589,12 @@ export const CheckoutPage: React.FC = () => {
                   <div key={ci.item.id} className="flex items-center justify-between text-xs gap-3">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-bold text-[#FF3B14]">{ci.quantity}x</span>
-                      <span className="text-neutral-800 font-medium truncate">{ci.item.name}</span>
+                      <div className="min-w-0">
+                        <span className="text-neutral-800 font-medium truncate block">{ci.item.name}</span>
+                        {ci.note && (
+  <div className="text-[11px] text-amber-700 break-words">Note: {ci.note}</div>
+)}
+                      </div>
                     </div>
                     <span className="font-bold text-neutral-900 shrink-0">
                       ৳{ci.item.price * ci.quantity}

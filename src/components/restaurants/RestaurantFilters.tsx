@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { FilterState } from '../../types';
 import { Button } from '../common/Button';
 import { RotateCcw, Star, Check, X } from 'lucide-react';
@@ -205,9 +206,11 @@ export const RestaurantFilters: React.FC<RestaurantFiltersProps> = ({
   );
 
   if (isMobileModal) {
-    return (
-      <div className="fixed inset-0 z-50 overflow-hidden flex flex-col justify-end bg-neutral-900/60 backdrop-blur-xs">
-        <div className="bg-white rounded-t-3xl max-h-[85vh] flex flex-col shadow-2xl animate-slideUp">
+    // Rendered into <body>: inside the page, the app's fade-in animation (a transform) would make this
+    // "fixed" sheet position itself against the whole tall page instead of the screen.
+    return createPortal(
+      <div className="fixed inset-0 z-[100] overflow-hidden flex flex-col justify-end bg-neutral-900/60 backdrop-blur-xs">
+        <div className="bg-white rounded-t-3xl max-h-[85vh] max-h-[85dvh] flex flex-col shadow-2xl animate-slideUp">
           <div className="p-4 border-b border-neutral-100 flex items-center justify-between">
             <h3 className="font-bold text-neutral-900 text-base">Filter Restaurants</h3>
             <button
@@ -220,7 +223,7 @@ export const RestaurantFilters: React.FC<RestaurantFiltersProps> = ({
 
           <div className="p-5 overflow-y-auto flex-1">{content}</div>
 
-          <div className="p-4 border-t border-neutral-100 bg-neutral-50 flex items-center gap-3">
+          <div className="p-4 border-t border-neutral-100 bg-neutral-50 flex items-center gap-3" style={{ paddingBottom: 'calc(1rem + var(--sab))' }}>
             <Button variant="outline" size="md" onClick={onReset} className="w-1/3">
               Reset
             </Button>
@@ -234,7 +237,8 @@ export const RestaurantFilters: React.FC<RestaurantFiltersProps> = ({
             </Button>
           </div>
         </div>
-      </div>
+      </div>,
+      document.body
     );
   }
 

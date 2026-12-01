@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { offersData } from '../data/offers';
+import { DashOffersCard } from '../components/game/DashOffersCard';
+import { useLiveOffers } from '../services/liveOffers';
 import { Offer } from '../types';
 import { Tag, Copy, CheckCircle2, ChevronRight, ArrowRight, Percent, Sparkles, Clock } from 'lucide-react';
 import { Button } from '../components/common/Button';
@@ -11,6 +12,7 @@ export const OffersPage: React.FC = () => {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { offers: offersData } = useLiveOffers();
 
   // Codes this customer has already used are not shown any more (each code works once per customer).
   const [usedCodes, setUsedCodes] = useState<string[]>([]);
@@ -24,7 +26,7 @@ export const OffersPage: React.FC = () => {
     return () => {
       alive = false;
     };
-  }, [user?.id]);
+  }, [user?.id, offersData]);
   const visibleOffers = offersData.filter(o => !usedCodes.includes(o.code.toUpperCase()));
 
   const handleCopyCode = (code: string) => {
@@ -65,6 +67,10 @@ export const OffersPage: React.FC = () => {
           <p className="mt-2 text-sm sm:text-base text-neutral-500 max-w-xl">
             Save on delicious meals from top restaurants across Bangladesh with verified Foodio launch coupon codes.
           </p>
+        </div>
+
+        <div className="mb-6 max-w-xl">
+          <DashOffersCard />
         </div>
 
         {/* Offers Grid */}

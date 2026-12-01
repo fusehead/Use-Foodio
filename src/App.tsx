@@ -23,6 +23,7 @@ import { PushRegistrar } from './components/app/PushRegistrar';
 import { useSiteContact } from './services/siteSettings';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { IntroSplash } from './components/common/IntroSplash';
+import { DashGamePopup } from './components/game/DashGamePopup';
 
 // Protected Route Guards
 const AdminGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -435,6 +436,7 @@ export default function App() {
                     {IS_APP && <BackButtonHandler />}
                     {IS_APP && <PushRegistrar />}
                     <AppContent />
+                    <DashGamePopup />
                     <IntroSplash />
                   </CartProvider>
                 </FavoritesProvider>

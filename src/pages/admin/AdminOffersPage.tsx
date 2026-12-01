@@ -18,6 +18,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { AdminOffer } from '../../types/admin';
+import { DashGameAdminCard } from '../../components/admin/DashGameAdminCard';
 
 const todayISO = (plusDays: number) => {
   const d = new Date();
@@ -26,7 +27,7 @@ const todayISO = (plusDays: number) => {
 };
 
 export const AdminOffersPage: React.FC = () => {
-  const { offers, createOffer, updateOfferStatus, deleteOffer, restaurants } = useAdmin();
+  const { offers, createOffer, addLaunchOffers, updateOfferStatus, deleteOffer, restaurants } = useAdmin();
 
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
@@ -125,6 +126,18 @@ export const AdminOffersPage: React.FC = () => {
             </p>
           </div>
 
+          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const n = addLaunchOffers();
+              alert(n > 0 ? `${n} launch code(s) added and published for customers.` : 'All launch codes are already in the list.');
+            }}
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-bold transition-all cursor-pointer"
+          >
+            Add launch codes
+          </button>
+
           <button
             type="button"
             onClick={() => setIsCreateOpen(true)}
@@ -132,7 +145,11 @@ export const AdminOffersPage: React.FC = () => {
           >
             <Plus className="w-4 h-4" /> Create Promo Offer
           </button>
+          </div>
         </div>
+
+        {/* Weekly Dash game (settings stored in Firestore) */}
+        <DashGameAdminCard />
 
         {/* Filters */}
         <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
@@ -251,7 +268,7 @@ export const AdminOffersPage: React.FC = () => {
                       <div className="flex justify-between">
                         <span>Redemptions:</span>
                         <strong className="text-white">
-                          {offer.usageCount} / {offer.usageLimit}
+                          {offer.usageCount} / {offer.usageLimit > 0 ? offer.usageLimit : 'unlimited'}
                         </strong>
                       </div>
                       <div className="flex justify-between">

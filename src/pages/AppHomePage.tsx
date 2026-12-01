@@ -6,7 +6,7 @@ import { useLocation } from '../context/LocationContext';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { categoriesData } from '../data/categories';
-import { offersData } from '../data/offers';
+import { useLiveOffers } from '../services/liveOffers';
 import { getStoredRestaurants } from '../services/restaurantStorage';
 import { isAllLocations, districtOf } from '../data/bangladeshLocations';
 import { Restaurant } from '../types';
@@ -87,6 +87,7 @@ const RowCard: React.FC<{ r: Restaurant }> = ({ r }) => (
 );
 
 export const AppHomePage: React.FC = () => {
+  const { offers: offersData } = useLiveOffers();
   const navigate = useNavigate();
   const { selectedLocation, setSelectedLocation, userCoords, nearMeLoading, enableNearMe, disableNearMe } = useLocation();
   const { isLoggedIn, user, unreadNotificationCount } = useAuth() as any;
@@ -212,7 +213,7 @@ export const AppHomePage: React.FC = () => {
       </div>
 
       {/* ---------- Offers ---------- */}
-      <section className="mt-5 app-fade-up">
+      {offersData.length > 0 && (<section className="mt-5 app-fade-up">
         <div className="flex gap-3 overflow-x-auto no-scrollbar px-4 snap-x snap-mandatory">
           {offersData.slice(0, 5).map((o, i) => (
             <Link
@@ -230,7 +231,7 @@ export const AppHomePage: React.FC = () => {
             </Link>
           ))}
         </div>
-      </section>
+      </section>)}
 
       {/* ---------- Categories ---------- */}
       <section className="mt-6">

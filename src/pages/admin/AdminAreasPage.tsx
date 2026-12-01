@@ -26,14 +26,14 @@ export const AdminAreasPage: React.FC = () => {
       a.bengaliName.includes(search)
   );
 
-  const handleToggleDelivery = (area: AdminServiceArea) => {
-    updateServiceArea(area.id, area.status, !area.deliveryAvailable);
-  };
+  // One switch per city: ON (Operational + ordering available) or OFF (Suspended + paused).
+  // Both buttons flip the same switch, so a paused city can always be turned back on.
+  const setCity = (area: AdminServiceArea, open: boolean) =>
+    updateServiceArea(area.id, open ? 'Operational' : 'Suspended', open);
 
-  const handleToggleStatus = (area: AdminServiceArea) => {
-    const nextStatus = area.status === 'Operational' ? 'Suspended' : 'Operational';
-    updateServiceArea(area.id, nextStatus, nextStatus === 'Operational' ? area.deliveryAvailable : false);
-  };
+  const handleToggleDelivery = (area: AdminServiceArea) => setCity(area, !area.deliveryAvailable);
+
+  const handleToggleStatus = (area: AdminServiceArea) => setCity(area, area.status !== 'Operational');
 
   const totalRest = serviceAreas.reduce((acc, a) => acc + a.restaurantsCount, 0);
   const totalRiders = serviceAreas.reduce((acc, a) => acc + a.ridersCount, 0);
