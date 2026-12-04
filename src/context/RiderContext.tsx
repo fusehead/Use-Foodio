@@ -5,7 +5,9 @@ import {
   pushDeliveryStatus,
   releaseDelivery,
   docToRiderDelivery,
+  docToDispatchRequest,
   subscribeOrderDoc,
+  pushRiderLocation,
 } from '../services/orderSync';
 import { subscribeRiderReviews, summarizeReviews } from '../services/riderReviews';
 import { useRepeatingAlert } from '../services/alertSound';
@@ -39,6 +41,8 @@ import {
 import { auth } from '../services/firebase';
 import { startRiderGps, GpsState } from '../services/riderGps';
 import { checkOrderForRider } from '../services/dispatch';
+import { submitRiderApplication } from '../services/riderApplications';
+import { LAUNCH_DISTRICTS } from '../data/bangladeshLocations';
 import { haversineKm } from '../services/nearby';
 import { subscribeOwnKyc, submitRiderKyc, saveRiderAvatar, RiderKyc } from '../services/riderKyc';
 import {
@@ -63,7 +67,8 @@ interface RiderContextType {
   // Auth & Profile
   isRiderLoggedIn: boolean;
   riderLogin: (identifier: string, password?: string) => Promise<boolean>;
-  riderLogout: () => void;
+  /** Returns false (and stays signed in) while a delivery is in progress. */
+  riderLogout: () => boolean;
   riderRegister: (data: {
     fullName: string;
     phone: string;
@@ -116,20 +121,23 @@ interface RiderContextType {
   resetApplicationDraft: () => void;
   submittedApplicationId: string | null;
   submitApplication: () => Promise<string>;
+  /** Short message shown at the top of the rider screens (auto-hides). */
+  toast: string | null;
+  showToast: (message: string) => void;
 }
 
 const initialRiderAppDraft: MultiStepRiderApplication = {
   fullName: '',
   phone: '018',
   email: '',
-  dateOfBirth: '2000-01-01',
-  address: 'Dhaka',
-  area: 'Dhaka',
+  dateOfBirth: '',
+  address: '',
+  area: '',
   vehicleType: 'motorcycle',
   vehicleModel: '',
   vehicleNumber: '',
   drivingLicenseNumber: '',
-  selectedAreas: ['Dhaka'],
+  selectedAreas: [],
   nidUploaded: false,
   licenseUploaded: false,
   regUploaded: false,
@@ -137,6 +145,8 @@ const initialRiderAppDraft: MultiStepRiderApplication = {
   emergencyRelationship: '',
   emergencyPhone: '',
 };
+
+const MAX_NOTIFICATIONS = 50;
 
 const RiderContext = createContext<RiderContextType | undefined>(undefined);
 
@@ -164,6 +174,9 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return initialRiderProfile;
     }
   });
+
+  // Which rider the data saved on this device belongs to (so another rider never sees it).
+  const profileIdRef = useRef<string>(profile.id || '');
 
   // Rider Online Status
   const [riderStatus, setRiderStatusState] = useState<RiderStatus>(() => {
@@ -196,6 +209,15 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
 
+  const activeIdRef = useRef<string | undefined>(activeDelivery?.id);
+  activeIdRef.current = activeDelivery?.id;
+  // The order the rider has really taken in Firestore (the claim went through). Only then can the rider read the
+  // order (customer name / phone / exact address), so the live order listener starts after this.
+  const [claimedOrderId, setClaimedOrderId] = useState<string | undefined>(() => activeDelivery?.orderId);
+  useEffect(() => {
+    if (!activeDelivery) setClaimedOrderId(undefined);
+  }, [activeDelivery]);
+
   // Delivery History
   const [deliveryHistory, setDeliveryHistory] = useState<RiderDelivery[]>(() => {
     try {
@@ -214,17 +236,36 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [notifications, setNotifications] = useState<RiderNotification[]>(() => {
     try {
       const saved = localStorage.getItem('foodio_rider_notifications');
-      return saved ? JSON.parse(saved) : initialRiderNotifications;
+      return saved ? (JSON.parse(saved) as RiderNotification[]).slice(0, MAX_NOTIFICATIONS) : initialRiderNotifications;
     } catch {
       return [];
     }
   });
 
+  // Toast (short message at the top of the rider screens)
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = (message: string) => {
+    setToast(message);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 5000);
+  };
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
   // Application Draft
   const [applicationDraft, setApplicationDraft] = useState<MultiStepRiderApplication>(() => {
     try {
       const saved = localStorage.getItem('foodio_rider_app_draft');
-      return saved ? JSON.parse(saved) : initialRiderAppDraft;
+      if (!saved) return initialRiderAppDraft;
+      const d = { ...initialRiderAppDraft, ...JSON.parse(saved) } as MultiStepRiderApplication;
+      // Drafts saved by older versions carried "Dhaka" defaults: only launch cities are valid now.
+      d.selectedAreas = (d.selectedAreas || []).filter(a => LAUNCH_DISTRICTS.includes(a));
+      if (d.area === 'Dhaka') d.area = '';
+      if (d.address === 'Dhaka') d.address = '';
+      if (d.dateOfBirth === '2000-01-01') d.dateOfBirth = '';
+      return d;
     } catch {
       return initialRiderAppDraft;
     }
@@ -290,6 +331,11 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [deliveryHistory]);
 
   useEffect(() => {
+    // Keep only the newest notifications so the list (and the saved copy) never grows forever.
+    if (notifications.length > MAX_NOTIFICATIONS) {
+      setNotifications(prev => prev.slice(0, MAX_NOTIFICATIONS));
+      return;
+    }
     try {
       localStorage.setItem('foodio_rider_notifications', JSON.stringify(notifications));
     } catch {}
@@ -302,7 +348,29 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [applicationDraft]);
 
   // Auth methods
+
+  // Wipe everything on this device that belongs to the previous rider (profile, trip in progress, history, notifications).
+  // Unsent earnings (foodio_rider_earnings_pending) are kept on purpose: they are money the rider has still to be credited.
+  const clearRiderLocalData = () => {
+    ['foodio_rider_profile', 'foodio_rider_status', 'foodio_rider_requests', 'foodio_rider_active_del', 'foodio_rider_history', 'foodio_rider_notifications'].forEach(k => {
+      try { localStorage.removeItem(k); } catch {}
+    });
+    declinedIds.current.clear();
+    knownRequestIds.current.clear();
+    setProfile(initialRiderProfile);
+    setActiveDelivery(null);
+    setDeliveryHistory([]);
+    setAvailableRequests([]);
+    setRequestDocs([]);
+    setNotifications([]);
+    setRiderPos(null);
+    setRiderStatusState('offline');
+  };
+
   const applyRiderProfile = (riderAcc: RiderPortalAccount) => {
+    // A different rider signed in on this device: drop the previous rider's saved data first.
+    if (profileIdRef.current && riderAcc.id && profileIdRef.current !== riderAcc.id) clearRiderLocalData();
+    if (riderAcc.id) profileIdRef.current = riderAcc.id;
     setProfile(prev => ({
       ...prev,
       id: riderAcc.id,
@@ -311,7 +379,8 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       vehicleType: riderAcc.vehicleType,
       vehicleNumber: riderAcc.vehicleNumber,
       avatar: riderAcc.avatar || '',
-      assignedAreas: [riderAcc.area || 'Dhaka'],
+      area: riderAcc.area || '',
+      serviceArea: riderAcc.area ? riderAcc.area.split(',').map(a => a.trim()).filter(Boolean) : [],
     }));
   };
 
@@ -322,9 +391,9 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (e: any) {
       throw new Error(portalErrorMessage(e));
     }
+    applyRiderProfile(riderAcc);
     setIsRiderLoggedIn(true);
     setRiderStatusState('online');
-    applyRiderProfile(riderAcc);
     return true;
   };
 
@@ -375,6 +444,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               id: `rnotif_payout_${p.id}`,
               ...payoutNotificationText(p),
               time: 'Just now',
+              at: Date.now(),
               read: false,
               type: 'earnings' as const,
               link: '/rider/earnings',
@@ -464,10 +534,17 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const riderLogout = () => {
+  const riderLogout = (): boolean => {
+    // An accepted delivery belongs to this rider: it must be finished or cancelled first.
+    if (activeDelivery) {
+      showToast('You have an active delivery in progress. Complete or cancel it before logging out.');
+      return false;
+    }
+    clearRiderLocalData();
+    profileIdRef.current = '';
     setIsRiderLoggedIn(false);
-    setRiderStatusState('offline');
     portalSignOut('rider').catch(() => {});
+    return true;
   };
 
   const riderRegister = async (data: {
@@ -499,7 +576,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const toggleOnlineStatus = () => {
     if (activeDelivery) {
-      alert('You have an active delivery in progress. Complete delivery before going offline.');
+      showToast('You have an active delivery in progress. Complete the delivery before going offline.');
       return;
     }
     const nextStatus = riderStatus === 'online' ? 'offline' : 'online';
@@ -513,6 +590,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ? 'You are now ready to receive nearby delivery requests in Bangladesh.'
           : 'You are now offline. Dispatch has stopped sending you delivery requests.',
       time: 'Just now',
+      at: Date.now(),
       read: false,
       type: 'system',
     };
@@ -534,7 +612,18 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setAvailableRequests(prev => prev.filter(r => r.id !== id));
     setRiderStatus('on_delivery');
 
-    // Claim in Firestore (transaction: first rider wins)
+    // Claim in Firestore (transaction: first rider wins).
+    // If it fails (another rider was faster OR no internet / permission error) the rider's screen is put back,
+    // otherwise the app would show a trip that is not assigned to this rider.
+    const undoAccept = (title: string, message: string) => {
+      if (activeIdRef.current !== id) return; // already moved on / cancelled
+      setActiveDelivery(null);
+      setRiderStatus('online');
+      setNotifications(prev => [
+        { id: `rnotif_${Date.now()}`, title, message, time: 'Just now', at: Date.now(), read: false, type: 'system' } as RiderNotification,
+        ...prev,
+      ]);
+    };
     claimDelivery(id, {
       id: profile.id,
       name: profile.name,
@@ -546,28 +635,23 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       photo: profile.avatar,
     })
       .then(ok => {
-        if (ok) return;
-        setActiveDelivery(null);
-        setRiderStatus('online');
-        setNotifications(prev => [
-          {
-            id: `rnotif_${Date.now()}`,
-            title: 'Order already taken',
-            message: `Another rider accepted #${request.orderId} first.`,
-            time: 'Just now',
-            read: false,
-            type: 'system',
-          } as RiderNotification,
-          ...prev,
-        ]);
+        if (ok) {
+          setClaimedOrderId(request.orderId);
+          return;
+        }
+        undoAccept('Order already taken', `Another rider accepted #${request.orderId} first.`);
       })
-      .catch(err => console.warn('Could not claim delivery in Firestore:', err));
+      .catch(err => {
+        console.warn('Could not claim delivery in Firestore:', err);
+        undoAccept('Could not accept the order', `#${request.orderId} was not assigned to you. Check your internet and try again.`);
+      });
 
     const notif: RiderNotification = {
       id: `rnotif_${Date.now()}`,
       title: `Delivery Accepted #${accepted.orderId}`,
       message: `Pickup order at ${accepted.restaurant.name}. Head to restaurant now.`,
       time: 'Just now',
+      at: Date.now(),
       read: false,
       type: 'request',
       link: '/rider/active-delivery',
@@ -634,21 +718,6 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         completedDeliveries: prev.completedDeliveries + 1,
       }));
 
-      // Synchronize with Customer tracking & Admin
-      try {
-        const rawCust = localStorage.getItem('foodio_orders');
-        if (rawCust) {
-          const custOrders = JSON.parse(rawCust);
-          const nextCust = custOrders.map((co: any) =>
-            co.id.toLowerCase() === completed.orderId.toLowerCase()
-              ? { ...co, status: 'delivered' }
-              : co
-          );
-          localStorage.setItem('foodio_orders', JSON.stringify(nextCust));
-          window.dispatchEvent(new CustomEvent('foodio_orders_synced'));
-        }
-      } catch {}
-
       setActiveDelivery(null);
       setRiderStatus('online');
 
@@ -657,6 +726,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         title: `🎉 Delivery Completed #${completed.orderId}`,
         message: `৳${completed.earning.total} has been credited to your rider balance. Great job!`,
         time: 'Just now',
+        at: Date.now(),
         read: false,
         type: 'earnings',
         link: '/rider/earnings',
@@ -675,36 +745,6 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       console.warn('Could not sync delivery step to Firestore:', err)
     );
 
-    // Sync Customer status
-    const mappedCustomerStatus =
-      nextStatus === 'HEADING_TO_CUSTOMER' || nextStatus === 'ARRIVED_AT_CUSTOMER'
-        ? 'on_the_way'
-        : 'preparing';
-
-    try {
-      const rawCust = localStorage.getItem('foodio_orders');
-      if (rawCust) {
-        const custOrders = JSON.parse(rawCust);
-        const nextCust = custOrders.map((co: any) =>
-          co.id.toLowerCase() === activeDelivery.orderId.toLowerCase()
-            ? {
-                ...co,
-                status: mappedCustomerStatus,
-                rider: {
-                  name: profile.name,
-                  phone: profile.phone,
-                  rating: profile.rating,
-                  vehicle: `${profile.vehicleType} (${profile.vehicleNumber || 'Dhaka Metro'})`,
-                  photo: profile.avatar,
-                },
-              }
-            : co
-        );
-        localStorage.setItem('foodio_orders', JSON.stringify(nextCust));
-        window.dispatchEvent(new CustomEvent('foodio_orders_synced'));
-      }
-    } catch {}
-
     return true;
   };
 
@@ -714,6 +754,8 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     releaseDelivery(activeDelivery.orderId).catch(err =>
       console.warn('Could not release delivery in Firestore:', err)
     );
+    // The order goes back to the other riders; this rider must not be called for it again.
+    declinedIds.current.add(activeDelivery.id);
     setActiveDelivery(null);
     setRiderStatus('online');
 
@@ -722,6 +764,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       title: `Delivery Cancelled #${activeDelivery.orderId}`,
       message: `Cancellation logged: "${reason}". Dispatch notified.`,
       time: 'Just now',
+      at: Date.now(),
       read: false,
       type: 'system',
     };
@@ -735,30 +778,46 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return deliveryHistory.find(d => d.id === id);
   };
 
-  // Rider GPS while online and free: needed to find requests within 2 km of a restaurant.
+  // Rider GPS. Runs (1) while online and free: to find requests within 2 km of a restaurant, and
+  // (2) for the whole trip once a delivery is accepted: the customer's live tracking map follows it.
+  // It lives here (not in a page) so it keeps working when the rider opens another screen.
   const [riderPos, setRiderPos] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsState, setGpsState] = useState<GpsState>('idle');
   const lastSentRef = useRef<{ lat: number; lng: number; t: number } | null>(null);
+  const gpsOrderId = activeDelivery?.orderId;
   useEffect(() => {
-    if (!isRiderLoggedIn || riderStatus !== 'online' || activeDelivery) return;
+    if (!isRiderLoggedIn) return;
+    if (!gpsOrderId && riderStatus !== 'online') return;
+    let lastShown = 0;
+    let lastOrderPush = 0;
     const stop = startRiderGps(
       fix => {
         const p = { lat: fix.lat, lng: fix.lng };
-        setRiderPos(p);
+        const now = Date.now();
+        if (now - lastShown > 1500) {
+          lastShown = now;
+          setRiderPos(p);
+        }
+        // Live position for the customer's tracking map: at most one write every 6 s.
+        if (gpsOrderId && now - lastOrderPush >= 6000) {
+          lastOrderPush = now;
+          pushRiderLocation(gpsOrderId, p.lat, p.lng).catch(() => {});
+        }
         // Share the position with Foodio at most every 30 s (or after moving ~100 m).
         const uid = auth.currentUser?.uid;
         const last = lastSentRef.current;
-        const now = Date.now();
         if (uid && (!last || now - last.t > 30000 || haversineKm(last, p) > 0.1)) {
           lastSentRef.current = { ...p, t: now };
           setRiderLocation(uid, p.lat, p.lng).catch(() => {});
         }
       },
       setGpsState,
-      { title: 'Foodio rider is online', message: 'Finding delivery requests near you' }
+      gpsOrderId
+        ? { title: 'Foodio delivery in progress', message: 'Sharing your live location with the customer' }
+        : { title: 'Foodio rider is online', message: 'Finding delivery requests near you' }
     );
     return stop;
-  }, [isRiderLoggedIn, riderStatus, activeDelivery]);
+  }, [isRiderLoggedIn, riderStatus === 'online', gpsOrderId]);
 
   // Realtime (Firestore): restaurant-accepted orders waiting for a rider.
   const [requestDocs, setRequestDocs] = useState<any[]>([]);
@@ -769,12 +828,23 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => unsub();
   }, [isRiderLoggedIn, riderStatus, activeDelivery]);
 
-  // Only requests within 2 km of the restaurant are "called" to this rider.
+  // An order nobody has taken is shown to riders further and further away as it waits (see dispatch.ts):
+  // re-check every 15 s so the wider range applies even when no new data arrives.
+  const [dispatchTick, setDispatchTick] = useState(0);
+  const hasWaitingRequests = requestDocs.length > 0;
+  useEffect(() => {
+    if (!isRiderLoggedIn || riderStatus !== 'online' || activeDelivery || !hasWaitingRequests) return;
+    const t = setInterval(() => setDispatchTick(n => n + 1), 15000);
+    return () => clearInterval(t);
+  }, [isRiderLoggedIn, riderStatus, activeDelivery, hasWaitingRequests]);
+
+  // Requests are "called" to riders close to the restaurant (2 km first, wider the longer nobody takes it).
   useEffect(() => {
     if (!isRiderLoggedIn || riderStatus !== 'online' || activeDelivery) return;
+    const now = Date.now();
     const mapped = requestDocs
-      .filter(d => checkOrderForRider(d, riderPos).visible)
-      .map(docToRiderDelivery)
+      .filter(d => checkOrderForRider(d, riderPos, now).visible)
+      .map(docToDispatchRequest)
       .filter(m => !declinedIds.current.has(m.id));
 
     const known = knownRequestIds.current;
@@ -791,6 +861,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           title: `🛵 New Delivery Request #${f.orderId}`,
           message: `Pickup from ${f.restaurant.name} (${f.restaurant.area}). Earn ৳${f.earning.total}.`,
           time: 'Just now',
+          at: Date.now(),
           read: false,
           type: 'request',
           link: '/rider/deliveries',
@@ -798,7 +869,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ...prev,
       ]);
     }
-  }, [requestDocs, riderPos, isRiderLoggedIn, riderStatus, activeDelivery]);
+  }, [requestDocs, riderPos, isRiderLoggedIn, riderStatus, activeDelivery, dispatchTick]);
 
   // Realtime (Firestore): follow the rider's own active order. If the restaurant hands the food over
   // (or cancels) from its side, the rider's screen moves forward / clears instead of staying stuck.
@@ -806,7 +877,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const activeStatusRef = useRef<string | undefined>(undefined);
   activeStatusRef.current = activeDelivery?.status;
   useEffect(() => {
-    if (!activeOrderId) return;
+    if (!activeOrderId || claimedOrderId !== activeOrderId) return;
     const rank: Record<string, number> = {
       ACCEPTED: 1,
       HEADING_TO_PICKUP: 2,
@@ -826,12 +897,25 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             title: `Order Cancelled #${activeOrderId}`,
             message: 'The restaurant cancelled this order.',
             time: 'Just now',
+            at: Date.now(),
             read: false,
             type: 'system',
           } as RiderNotification,
           ...prev,
         ]);
         return;
+      }
+      // Now that the order is this rider's, fill in what riders cannot see before taking it:
+      // the customer's name, phone, exact address and drop-off pin (and the final item list).
+      if (d.customerName || d.phone || d.address) {
+        const full = docToRiderDelivery(d);
+        setActiveDelivery(prev =>
+          prev && prev.orderId === activeOrderId && prev.customer.phone !== full.customer.phone
+            ? { ...prev, customer: full.customer, dropoff: full.dropoff, items: full.items, subtotal: full.subtotal, total: full.total }
+            : prev && prev.orderId === activeOrderId && (prev.customer.name !== full.customer.name || prev.customer.address !== full.customer.address)
+            ? { ...prev, customer: full.customer, dropoff: full.dropoff }
+            : prev
+        );
       }
       const remote: string | undefined = d.deliveryStatus;
       if (!remote || !rank[remote]) return;
@@ -846,6 +930,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           title: `Food handed over #${activeOrderId}`,
           message: 'Restaurant marked the food as picked up. Head to the customer now.',
           time: 'Just now',
+          at: Date.now(),
           read: false,
           type: 'request',
           link: '/rider/active-delivery',
@@ -854,7 +939,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ]);
     });
     return () => unsub();
-  }, [activeOrderId]);
+  }, [activeOrderId, claimedOrderId]);
 
   // Chime on the rider's device while a delivery request is waiting. It stops as soon as the order is taken
   // (the request disappears from the list for every other rider too).
@@ -884,11 +969,16 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const resetApplicationDraft = () => {
     setApplicationDraft(initialRiderAppDraft);
+    // also forget the last submitted application so a new one can be filled on this device
+    setSubmittedApplicationId(null);
+    try {
+      localStorage.removeItem('foodio_rider_submitted_id');
+    } catch {}
   };
 
+  // Saved in Firestore (riderApplications): the admin panel receives it. Throws if it could not be sent.
   const submitApplication = async (): Promise<string> => {
-    await new Promise(r => setTimeout(r, 600));
-    const appId = `RD-${Date.now().toString().slice(-4)}`;
+    const appId = await submitRiderApplication(applicationDraft);
     setSubmittedApplicationId(appId);
     try {
       localStorage.setItem('foodio_rider_submitted_id', appId);
@@ -936,6 +1026,8 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         resetApplicationDraft,
         submittedApplicationId,
         submitApplication,
+        toast,
+        showToast,
       }}
     >
       {children}

@@ -44,7 +44,7 @@ const DocPicker: React.FC<PickerProps> = ({ label, hint, icon, value, onPick, bu
         disabled={busy}
         onClick={() => ref.current?.click()}
         className={`w-full py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 ${
-          value ? 'bg-emerald-50 text-emerald-700 border border-emerald-300' : 'bg-neutral-900 text-white hover:bg-neutral-800'
+          value ? 'bg-emerald-50 text-emerald-700 border border-emerald-300' : 'bg-[#111418] text-white hover:bg-neutral-800'
         }`}
       >
         {busy ? 'Processing...' : value ? '✓ Photo added — tap to change' : 'Take / choose photo'}
@@ -61,7 +61,7 @@ export const RiderKycGate: React.FC = () => {
   const { profile, kyc, submitKyc, setOwnAvatar, riderLogout } = useRider();
   const rejected = kyc?.status === 'rejected';
   // Driving licence is only needed for riders with a motor vehicle (motorcycle / scooter). Cycle riders skip it.
-  const needsLicense = profile.vehicleType !== 'bicycle';
+  const needsLicense = profile.vehicleType === 'motorcycle' || profile.vehicleType === 'scooter';
 
   const [avatar, setAvatar] = useState<string>(profile.avatar || '');
   const [nid, setNid] = useState<string>('');
@@ -168,7 +168,7 @@ export const RiderKycGate: React.FC = () => {
                 type="button"
                 disabled={busyKey === 'avatar'}
                 onClick={() => avatarRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-900 text-white text-xs font-bold hover:bg-neutral-800 cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#111418] text-white text-xs font-bold hover:bg-neutral-800 cursor-pointer disabled:opacity-50"
               >
                 <Camera className="w-3.5 h-3.5" />
                 {busyKey === 'avatar' ? 'Processing...' : avatar ? 'Change photo' : 'Add photo'}

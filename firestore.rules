@@ -189,42 +189,175 @@ service cloud.firestore {
     // ---------- Orders ----------
     // Customers place orders; partner/rider portals read & update status.
     // Deleting orders is admin-only.
-    // TODO (next phase): partner & rider now sign in with Firebase Auth (merchants/riders collections), so reads/updates
-    // can be restricted to the customer / restaurant / rider involved once order documents carry restaurantId + riderUid.
     match /orders/{orderId} {
-      // Who may touch an order (per role). Every reader is signed in with Firebase Authentication:
+      // Who may READ an order:
       //  - admin / staff: all orders
       //  - the customer who placed it (orders.customerId == their uid)
       //  - the restaurant's own ACTIVE partner account (queries filter by restaurantId)
-      //  - an ACTIVE rider: orders waiting for a rider (queries filter deliveryStatus == 'REQUESTED') and their own deliveries
+      //  - the ACTIVE rider who TOOK the order (riders/{uid}.riderId == orders.riderId).
+      //    Riders do NOT read orders that are still waiting for a rider: they see the "dispatch" job card instead
+      //    (no customer name / phone / exact address), see the dispatch block below.
       function isActiveRider() {
         return request.auth != null
           && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
           && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.status == 'Active';
+      }
+      function myRiderId() {
+        return get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.riderId;
+      }
+      function isAssignedRider(data) {
+        return isActiveRider()
+          && data.get('riderId', '') is string && data.get('riderId', '') != ''
+          && myRiderId() == data.get('riderId', '');
       }
       function canAccessOrder(data) {
         return request.auth != null
           && (isOps()
               || data.customerId == request.auth.uid
               || isActivePartnerFor(data.restaurantId)
-              || (isActiveRider() && data.deliveryStatus == 'REQUESTED')
-              || (isActiveRider() && data.riderId is string && data.riderId.size() > 0
-                  && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.riderId == data.riderId));
+              || isAssignedRider(data));
+      }
+      // total / customer / restaurant can never be changed by anyone except admin / staff.
+      function sameOwnerAndTotal() {
+        return request.resource.data.total == resource.data.total
+          && request.resource.data.get('customerId', '') == resource.data.get('customerId', '')
+          && request.resource.data.get('restaurantId', '') == resource.data.get('restaurantId', '');
+      }
+      function changedKeys() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+      // A rider TAKING a waiting order (the only write a rider may do on an order that is not theirs yet):
+      // it must still be waiting for a rider and only the assignment fields may change, with the rider's own id.
+      function riderClaims() {
+        return isActiveRider()
+          && resource.data.get('deliveryStatus', '') == 'REQUESTED'
+          && resource.data.get('riderId', '') == ''
+          && resource.data.get('restaurantStatus', '') != 'cancelled'
+          && resource.data.get('status', '') != 'CANCELLED'
+          && sameOwnerAndTotal()
+          && request.resource.data.deliveryStatus == 'ACCEPTED'
+          && request.resource.data.status == 'ASSIGNED'
+          && request.resource.data.riderId == myRiderId()
+          && request.resource.data.rider.id == myRiderId()
+          && changedKeys().hasOnly(['deliveryStatus', 'status', 'rider', 'riderId', 'timeline', 'updatedAt']);
+      }
+      // The assigned rider moving their own delivery forward, sharing GPS, or releasing it. Nothing else.
+      function assignedRiderUpdates() {
+        return isAssignedRider(resource.data)
+          && sameOwnerAndTotal()
+          && changedKeys().hasOnly(['deliveryStatus', 'status', 'restaurantStatus', 'timeline', 'riderLocation',
+                                    'updatedAt', 'completedAt', 'rider', 'riderId', 'requestedAt'])
+          && (!changedKeys().hasAny(['deliveryStatus'])
+              || request.resource.data.deliveryStatus in ['REQUESTED', 'HEADING_TO_PICKUP', 'ARRIVED_AT_RESTAURANT',
+                   'PICKED_UP', 'HEADING_TO_CUSTOMER', 'ARRIVED_AT_CUSTOMER', 'DELIVERED'])
+          && (!changedKeys().hasAny(['status'])
+              || request.resource.data.status in ['PENDING', 'PICKED_UP', 'DELIVERED'])
+          && (!changedKeys().hasAny(['restaurantStatus'])
+              || request.resource.data.restaurantStatus in ['picked_up', 'completed'])
+          // the rider can only clear the assignment (release), never hand the order to someone else
+          && (!changedKeys().hasAny(['riderId']) || request.resource.data.riderId == '')
+          && (!changedKeys().hasAny(['rider']) || request.resource.data.rider == null);
       }
 
       allow get: if isValidId(orderId) && canAccessOrder(resource.data);
       // list is its own rule: each portal's query must be narrow enough to satisfy canAccessOrder.
       allow list: if canAccessOrder(resource.data);
-      // A customer can only place an order in their own name.
+      // A NEW order from a customer must start in the "just placed" state: no rider, nothing delivered, nothing paid.
+      // (Cash on Delivery only for now: when an online payment gateway is added, relax paymentMethod / paymentStatus here.)
+      function isFreshCustomerOrder(d) {
+        return d.get('status', 'PENDING') == 'PENDING'
+          && d.get('restaurantStatus', 'new') == 'new'
+          && d.get('deliveryStatus', 'NONE') == 'NONE'
+          && d.get('riderId', '') == ''
+          && !('rider' in d) && !('riderLocation' in d) && !('completedAt' in d)
+          && d.get('paymentMethod', 'cod') == 'cod'
+          && d.get('paymentStatus', 'Pending') == 'Pending'
+          // the price-check fields are written ONLY by the order-guard worker, never by a customer
+          && !('priceCheck' in d) && !('priceCheckNote' in d);
+      }
+
+      // The money on a NEW customer order must add up (the app calculates it, so the database re-checks the sums):
+      //   total = subtotal + deliveryFee - discount, nothing negative, delivery fee = the restaurant's own fee,
+      //   and a discount needs a promo code that THIS customer really claimed for THIS order (promoUsage/<uid>_<CODE>).
+      // It cannot check each dish price against the menu (rules have no loops): the push-worker/order-guard.js does that.
+      function isHonestCustomerOrder(d, id) {
+        return d.get('items', []) is list && d.get('items', []).size() > 0 && d.get('items', []).size() <= 60
+          && d.get('subtotal', -1) is number && d.get('subtotal', -1) > 0
+          && d.get('deliveryFee', -1) is number && d.get('deliveryFee', -1) >= 0
+          && d.get('discount', 0) is number && d.get('discount', 0) >= 0
+          && d.get('discount', 0) <= d.get('subtotal', 0) + d.get('deliveryFee', 0)
+          && d.total is number && d.total >= 0
+          && math.abs(d.total - (d.get('subtotal', 0) + d.get('deliveryFee', 0) - d.get('discount', 0))) <= 0.5
+          && (d.get('discount', 0) == 0
+              || (d.get('promoCode', '') is string && d.get('promoCode', '') != ''
+                  && exists(/databases/$(database)/documents/promoUsage/$(request.auth.uid + '_' + d.get('promoCode', '')))
+                  && get(/databases/$(database)/documents/promoUsage/$(request.auth.uid + '_' + d.get('promoCode', ''))).data.get('orderRef', '') == id))
+          && d.get('restaurantId', '') is string && d.get('restaurantId', '') != ''
+          && (!exists(/databases/$(database)/documents/restaurants/$(d.get('restaurantId', '')))
+              || d.get('deliveryFee', -1) == get(/databases/$(database)/documents/restaurants/$(d.get('restaurantId', ''))).data.get('deliveryFee', 20));
+      }
+      // A customer can only place an order in their own name, in the fresh state above.
       allow create: if request.auth != null && isValidId(orderId) && isValidOrder(request.resource.data)
-        && (isOps() || request.resource.data.get('customerId', '') == request.auth.uid);
-      // Nobody except admin/staff can re-price an order or move it to another customer / restaurant.
-      allow update: if isValidId(orderId) && isValidOrder(request.resource.data)
-        && canAccessOrder(resource.data)
         && (isOps()
-            || (request.resource.data.total == resource.data.total
-                && request.resource.data.get('customerId', '') == resource.data.get('customerId', '')
-                && request.resource.data.get('restaurantId', '') == resource.data.get('restaurantId', '')));
+            || (request.resource.data.get('customerId', '') == request.auth.uid
+                && isFreshCustomerOrder(request.resource.data)
+                && isHonestCustomerOrder(request.resource.data, orderId)));
+      allow update: if isValidId(orderId) && isValidOrder(request.resource.data)
+        && (isOps()
+            // Customers can NOT edit an order after placing it (the customer app never does). Only the restaurant's own
+            // active partner account, the rider who is taking / delivering it, and admin / staff can.
+            || (isActivePartnerFor(resource.data.restaurantId) && sameOwnerAndTotal())
+            || riderClaims()
+            || assignedRiderUpdates());
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Rider dispatch board (job cards) ----------
+    // What riders see BEFORE they take an order: restaurant, pickup pin, items, money, distance, the customer's AREA and
+    // a drop-off pin rounded to ~100 m. NO customer name / phone / exact address (those stay in orders/{id}, readable only
+    // by the rider who took the order). The restaurant creates the card when it accepts the order. A rider closes it
+    // when taking the order (open=false, same atomic write as the order update) and reopens it when releasing the order.
+    match /dispatch/{orderId} {
+      function riderIsActive() {
+        return request.auth != null
+          && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+          && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.status == 'Active';
+      }
+      function riderIdOfMe() {
+        return get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.riderId;
+      }
+      function validJob(d) {
+        return d.keys().hasOnly(['id', 'open', 'requestedAt', 'updatedAt', 'restaurantId', 'restaurantName',
+                 'restaurantAddress', 'restaurantArea', 'restaurantPhone', 'restaurantImage', 'restaurantLat',
+                 'restaurantLng', 'cityId', 'area', 'customerLat', 'customerLng', 'items', 'subtotal', 'total',
+                 'paymentMethod', 'distanceKm', 'riderPay'])
+          && d.id == orderId
+          && d.open is bool
+          && d.requestedAt is number
+          && d.restaurantId is string && d.restaurantId.size() > 0 && d.restaurantId.size() <= 128
+          && d.restaurantName is string && d.restaurantName.size() <= 150
+          && d.items is list && d.items.size() <= 50
+          && d.total is number && d.total >= 0
+          && d.riderPay is number && d.riderPay >= 0 && d.riderPay <= 300;
+      }
+
+      allow get, list: if isOps() || riderIsActive();
+      allow create: if isValidId(orderId) && validJob(request.resource.data)
+        && (isOps() || isActivePartnerFor(request.resource.data.restaurantId));
+      allow update: if validJob(request.resource.data)
+        && request.resource.data.restaurantId == resource.data.restaurantId
+        && (isOps()
+            || isActivePartnerFor(resource.data.restaurantId)
+            || (riderIsActive()
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open', 'requestedAt', 'updatedAt'])
+                && (
+                  // taking the order: the order must (in the same write) become this rider's
+                  (resource.data.open == true && request.resource.data.open == false
+                    && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.get('riderId', '') == riderIdOfMe())
+                  // releasing the order: it is this rider's right now
+                  || (request.resource.data.open == true
+                    && get(/databases/$(database)/documents/orders/$(orderId)).data.get('riderId', '') == riderIdOfMe())
+                )));
       allow delete: if isAdmin();
     }
 
@@ -278,6 +411,31 @@ service cloud.firestore {
         && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
         && request.resource.data.comment is string && request.resource.data.comment.size() <= 500;
       allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Rider applications ----------
+    // Anyone can SEND an application (create only, status must be "Pending", fields limited in size).
+    // Only the admin / active staff can read and review (approve / reject) them.
+    match /riderApplications/{appId} {
+      function validRiderApplication(d) {
+        return d.keys().hasOnly(['id', 'status', 'source', 'submittedAtMs', 'name', 'phone', 'email', 'dateOfBirth',
+                 'address', 'area', 'vehicleType', 'vehicleModel', 'vehicleNumber', 'drivingLicenseNumber', 'serviceArea',
+                 'emergencyName', 'emergencyRelationship', 'emergencyPhone', 'nidOrBirthCert', 'availability',
+                 'experience', 'hasDrivingLicense'])
+          && d.id == appId
+          && d.status == 'Pending'
+          && d.submittedAtMs is number
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 100
+          && d.phone is string && d.phone.size() >= 5 && d.phone.size() <= 30
+          && d.vehicleType in ['motorcycle', 'bicycle', 'scooter', 'other']
+          && d.serviceArea is list && d.serviceArea.size() <= 10
+          && d.get('address', '').size() <= 300
+          && d.get('email', '').size() <= 120
+          && d.get('experience', '').size() <= 500;
+      }
+      allow create: if isValidId(appId) && validRiderApplication(request.resource.data);
+      allow read, update: if isOps();
       allow delete: if isAdmin();
     }
 
@@ -443,11 +601,11 @@ service cloud.firestore {
     function dashSettings() {
       return get(/databases/$(database)/documents/settings/dashGame).data;
     }
-    function dashPlayPath(uid, week) {
-      return /databases/$(database)/documents/dashPlays/$(uid + '_' + string(week));
+    function dashPlayPath(uid, weekStr) {
+      return /databases/$(database)/documents/dashPlays/$(uid + '_' + weekStr);
     }
-    function dashStatsPath(week) {
-      return /databases/$(database)/documents/dashStats/$(string(week));
+    function dashStatsPath(weekStr) {
+      return /databases/$(database)/documents/dashStats/$(weekStr);
     }
 
     // dashPlays/{uid}_{week}: CREATE once = one play per customer per week (a second create is an update, which is only
@@ -462,16 +620,16 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'weekIndex', 'status', 'startedAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.weekIndex == dashWeek(request.time)
-        && playId == request.auth.uid + '_' + string(dashWeek(request.time))
+        && playId == request.auth.uid + '_' + string(request.resource.data.weekIndex)
         && request.resource.data.status == 'playing'
         && request.resource.data.startedAt == request.time
-        && existsAfter(dashStatsPath(request.resource.data.weekIndex))
-        && ((!exists(dashStatsPath(request.resource.data.weekIndex))
-              && getAfter(dashStatsPath(request.resource.data.weekIndex)).data.players == 1)
-            || (exists(dashStatsPath(request.resource.data.weekIndex))
-              && getAfter(dashStatsPath(request.resource.data.weekIndex)).data.players
-                 == get(dashStatsPath(request.resource.data.weekIndex)).data.players + 1))
-        && getAfter(dashStatsPath(request.resource.data.weekIndex)).data.players
+        && existsAfter(dashStatsPath(string(request.resource.data.weekIndex)))
+        && ((!exists(dashStatsPath(string(request.resource.data.weekIndex)))
+              && getAfter(dashStatsPath(string(request.resource.data.weekIndex))).data.players == 1)
+            || (exists(dashStatsPath(string(request.resource.data.weekIndex)))
+              && getAfter(dashStatsPath(string(request.resource.data.weekIndex))).data.players
+                 == get(dashStatsPath(string(request.resource.data.weekIndex))).data.players + 1))
+        && getAfter(dashStatsPath(string(request.resource.data.weekIndex))).data.players
            <= dashSettings().get('weeklyPlayerLimit', 100);
       // playing -> lost, or playing -> won (only 1.5 s to 30 s after the start, and only together with creating the
       // reward code in the same batch).
@@ -496,14 +654,16 @@ service cloud.firestore {
       allow list: if isOps();
       allow write: if isAdmin();
       allow create: if request.auth != null
-        && week == string(dashWeek(request.time))
         && request.resource.data.keys().hasOnly(['weekIndex', 'players', 'updatedAt'])
         && request.resource.data.weekIndex == dashWeek(request.time)
+        && week == string(request.resource.data.weekIndex)
         && request.resource.data.players == 1
         && existsAfter(dashPlayPath(request.auth.uid, week)) && !exists(dashPlayPath(request.auth.uid, week));
       allow update: if request.auth != null
-        && week == string(dashWeek(request.time))
         && request.resource.data.keys().hasOnly(['weekIndex', 'players', 'updatedAt'])
+        && request.resource.data.weekIndex == dashWeek(request.time)
+        && request.resource.data.weekIndex == resource.data.weekIndex
+        && week == string(resource.data.weekIndex)
         && request.resource.data.players == resource.data.players + 1
         && existsAfter(dashPlayPath(request.auth.uid, week)) && !exists(dashPlayPath(request.auth.uid, week));
     }
@@ -524,9 +684,9 @@ service cloud.firestore {
         && request.resource.data.maxDiscount == dashSettings().get('maxDiscount', 0)
         && request.resource.data.minOrder == dashSettings().get('minOrder', 0)
         && request.resource.data.expiresAt <= request.time.toMillis() + (dashSettings().get('rewardValidDays', 7) + 1) * 86400000
-        && get(dashPlayPath(request.auth.uid, request.resource.data.weekIndex)).data.status == 'playing'
-        && getAfter(dashPlayPath(request.auth.uid, request.resource.data.weekIndex)).data.status == 'won'
-        && getAfter(dashPlayPath(request.auth.uid, request.resource.data.weekIndex)).data.rewardCode == code;
+        && get(dashPlayPath(request.auth.uid, string(request.resource.data.weekIndex))).data.status == 'playing'
+        && getAfter(dashPlayPath(request.auth.uid, string(request.resource.data.weekIndex))).data.status == 'won'
+        && getAfter(dashPlayPath(request.auth.uid, string(request.resource.data.weekIndex))).data.rewardCode == code;
       allow update, delete: if isAdmin();
     }
 

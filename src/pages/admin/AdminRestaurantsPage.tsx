@@ -1,3 +1,4 @@
+import { randomPassword } from '../../services/randomPassword';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAdmin } from '../../context/AdminContext';
@@ -47,7 +48,7 @@ export const AdminRestaurantsPage: React.FC = () => {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [selectedRestForAuth, setSelectedRestForAuth] = useState<AdminRestaurant | null>(null);
-  const [merchantPassword, setMerchantPassword] = useState('restaurant123');
+  const [merchantPassword, setMerchantPassword] = useState(() => randomPassword());
   // Partner login of the restaurant currently open in the credentials modal (undefined = loading, null = none yet)
   const [merchantAcc, setMerchantAcc] = useState<MerchantProfile | null | undefined>(undefined);
   const [savingMerchant, setSavingMerchant] = useState(false);
@@ -241,7 +242,7 @@ export const AdminRestaurantsPage: React.FC = () => {
                             type="button"
                             onClick={() => {
                               setSelectedRestForAuth(rest);
-                              setMerchantPassword('restaurant123');
+                              setMerchantPassword(randomPassword());
                             }}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 hover:text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
                             title="Manage Partner Login Credentials"

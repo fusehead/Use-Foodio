@@ -26,6 +26,7 @@ export const RiderApplyPage: React.FC = () => {
     updateApplicationDraft,
     submitApplication,
     submittedApplicationId,
+    resetApplicationDraft,
   } = useRider();
 
   const navigate = useNavigate();
@@ -36,19 +37,34 @@ export const RiderApplyPage: React.FC = () => {
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  // Edit a field AND remove that field's old error message right away (before, the red message stayed on the
+  // screen after the rider had already filled the field correctly).
+  const update = (data: Partial<typeof applicationDraft>) => {
+    updateApplicationDraft(data);
+    setErrors(prev => {
+      const next = { ...prev };
+      Object.keys(data).forEach(k => delete next[k]);
+      return next;
+    });
+  };
+
+  const needsMotorDocs = applicationDraft.vehicleType === 'motorcycle' || applicationDraft.vehicleType === 'scooter';
+
   const validateStep = (step: number): boolean => {
     const errs: Record<string, string> = {};
 
     if (step === 1) {
       if (!applicationDraft.fullName.trim()) errs.fullName = 'Full name is required.';
-      if (!applicationDraft.phone || applicationDraft.phone.length < 11) {
-        errs.phone = 'Valid 11-digit mobile number is required.';
+      // Accept 01XXXXXXXXX, with or without spaces / dashes / +88.
+      const phoneDigits = (applicationDraft.phone || '').replace(/\D/g, '').replace(/^88(?=01)/, '');
+      if (!/^01\d{9}$/.test(phoneDigits)) {
+        errs.phone = 'Valid 11-digit mobile number is required (e.g. 01812345678).';
       }
       if (!applicationDraft.address.trim()) errs.address = 'Present address is required.';
     }
 
     if (step === 2) {
-      if (applicationDraft.vehicleType === 'motorcycle' || applicationDraft.vehicleType === 'scooter') {
+      if (needsMotorDocs) {
         if (!applicationDraft.vehicleNumber.trim()) {
           errs.vehicleNumber = 'Registration plate number is required.';
         }
@@ -91,10 +107,14 @@ export const RiderApplyPage: React.FC = () => {
 
   const handleFinalSubmit = async () => {
     setIsSubmitting(true);
+    setErrors(prev => ({ ...prev, submit: '' }));
     try {
       const appId = await submitApplication();
       setSubmittedAppId(appId);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      console.warn('Could not send the rider application:', err);
+      setErrors(prev => ({ ...prev, submit: 'Could not send your application. Please check your internet and try again.' }));
     } finally {
       setIsSubmitting(false);
     }
@@ -103,16 +123,16 @@ export const RiderApplyPage: React.FC = () => {
   const toggleArea = (area: string) => {
     const curr = applicationDraft.selectedAreas;
     if (curr.includes(area)) {
-      updateApplicationDraft({ selectedAreas: curr.filter(a => a !== area) });
+      update({ selectedAreas: curr.filter(a => a !== area) });
     } else {
-      updateApplicationDraft({ selectedAreas: [...curr, area] });
+      update({ selectedAreas: [...curr, area] });
     }
   };
 
   // If already submitted or just finished
   if (submittedAppId) {
     return (
-      <div className="min-h-screen bg-neutral-50/60 pt-24 pb-20 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-neutral-50/60 pb-20 flex items-center justify-center p-4" style={{ paddingTop: 'calc(6rem + var(--sat, 0px))' }}>
         <div className="w-full max-w-xl bg-white rounded-3xl p-6 sm:p-10 border border-neutral-200/90 shadow-2xl space-y-6 text-center animate-scaleIn">
           <div className="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto text-4xl animate-bounce">
             🎉
@@ -143,13 +163,15 @@ export const RiderApplyPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-neutral-500 font-semibold">Registered Vehicle:</span>
               <span className="font-bold text-neutral-800 capitalize">
-                {applicationDraft.vehicleType} ({applicationDraft.vehicleModel})
+                {applicationDraft.vehicleType}
+                {applicationDraft.vehicleModel.trim() ? ` (${applicationDraft.vehicleModel.trim()})` : ''}
               </span>
             </div>
           </div>
 
-          <div className="p-3 bg-blue-50 rounded-xl border border-blue-200 text-blue-900 text-left text-[11px] leading-relaxed">
-            <strong>Prototype Demo Mode:</strong> You can explore the active Foodio Rider dashboard and test simulated incoming order dispatches right away.
+          <div className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 text-neutral-700 text-left text-[11px] leading-relaxed">
+            Keep your Application ID. Once the team approves your application, you will receive your Rider login ID and password
+            on the phone number you gave. After your first login the app will ask for your photo and NID.
           </div>
 
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -157,9 +179,9 @@ export const RiderApplyPage: React.FC = () => {
               variant="primary"
               size="md"
               icon={<ArrowRight className="w-4 h-4" />}
-              onClick={() => navigate('/rider/dashboard')}
+              onClick={() => navigate('/rider/login')}
             >
-              Explore Rider Dashboard
+              Rider Login
             </Button>
             <Button
               variant="outline"
@@ -169,6 +191,19 @@ export const RiderApplyPage: React.FC = () => {
               Back to Foodio
             </Button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              resetApplicationDraft();
+              setSubmittedAppId(null);
+              setErrors({});
+              setCurrentStep(1);
+            }}
+            className="text-[11px] font-bold text-neutral-500 hover:text-neutral-900 underline cursor-pointer"
+          >
+            Submit another application (for a different rider)
+          </button>
         </div>
       </div>
     );
@@ -184,7 +219,7 @@ export const RiderApplyPage: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-neutral-50/60 pt-20 pb-24">
+    <div className="min-h-screen bg-neutral-50/60 pb-24" style={{ paddingTop: 'calc(5rem + var(--sat, 0px))' }}>
       {/* Header */}
       <div className="bg-white border-b border-neutral-100 py-6">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -249,7 +284,7 @@ export const RiderApplyPage: React.FC = () => {
                     type="text"
                     required
                     value={applicationDraft.fullName}
-                    onChange={e => updateApplicationDraft({ fullName: e.target.value })}
+                    onChange={e => update({ fullName: e.target.value })}
                     placeholder="e.g. Rafiqul Islam"
                     className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                   />
@@ -264,7 +299,7 @@ export const RiderApplyPage: React.FC = () => {
                     type="tel"
                     required
                     value={applicationDraft.phone}
-                    onChange={e => updateApplicationDraft({ phone: e.target.value })}
+                    onChange={e => update({ phone: e.target.value })}
                     placeholder="01812998877"
                     className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                   />
@@ -278,7 +313,7 @@ export const RiderApplyPage: React.FC = () => {
                   <input
                     type="email"
                     value={applicationDraft.email}
-                    onChange={e => updateApplicationDraft({ email: e.target.value })}
+                    onChange={e => update({ email: e.target.value })}
                     placeholder="rider@example.com"
                     className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                   />
@@ -291,7 +326,7 @@ export const RiderApplyPage: React.FC = () => {
                   <input
                     type="date"
                     value={applicationDraft.dateOfBirth}
-                    onChange={e => updateApplicationDraft({ dateOfBirth: e.target.value })}
+                    onChange={e => update({ dateOfBirth: e.target.value })}
                     className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                   />
                 </div>
@@ -304,7 +339,7 @@ export const RiderApplyPage: React.FC = () => {
                     type="text"
                     required
                     value={applicationDraft.address}
-                    onChange={e => updateApplicationDraft({ address: e.target.value })}
+                    onChange={e => update({ address: e.target.value })}
                     placeholder="Holding number, Road, Village/Ward"
                     className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                   />
@@ -336,7 +371,13 @@ export const RiderApplyPage: React.FC = () => {
                   <button
                     key={v.id}
                     type="button"
-                    onClick={() => updateApplicationDraft({ vehicleType: v.id as any })}
+                    onClick={() =>
+                      update(
+                        v.id === 'motorcycle' || v.id === 'scooter'
+                          ? { vehicleType: v.id as any }
+                          : { vehicleType: v.id as any, vehicleNumber: '', drivingLicenseNumber: '', vehicleModel: applicationDraft.vehicleModel }
+                      )
+                    }
                     className={`p-4 rounded-2xl border text-center transition-all cursor-pointer ${
                       applicationDraft.vehicleType === v.id
                         ? 'bg-neutral-900 text-white border-neutral-900 shadow-sm'
@@ -357,13 +398,13 @@ export const RiderApplyPage: React.FC = () => {
                   <input
                     type="text"
                     value={applicationDraft.vehicleModel}
-                    onChange={e => updateApplicationDraft({ vehicleModel: e.target.value })}
-                    placeholder="e.g. Yamaha FZ / Hero Splendor"
+                    onChange={e => update({ vehicleModel: e.target.value })}
+                    placeholder={needsMotorDocs ? 'e.g. Yamaha FZ / Hero Splendor' : 'Optional'}
                     className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                   />
                 </div>
 
-                {applicationDraft.vehicleType !== 'bicycle' && (
+                {needsMotorDocs && (
                   <>
                     <div>
                       <label className="block font-bold text-neutral-700 mb-1">
@@ -372,7 +413,7 @@ export const RiderApplyPage: React.FC = () => {
                       <input
                         type="text"
                         value={applicationDraft.vehicleNumber}
-                        onChange={e => updateApplicationDraft({ vehicleNumber: e.target.value })}
+                        onChange={e => update({ vehicleNumber: e.target.value })}
                         placeholder="DHAKA-METRO-LA-44-9821"
                         className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                       />
@@ -389,7 +430,7 @@ export const RiderApplyPage: React.FC = () => {
                         type="text"
                         value={applicationDraft.drivingLicenseNumber}
                         onChange={e =>
-                          updateApplicationDraft({ drivingLicenseNumber: e.target.value })
+                          update({ drivingLicenseNumber: e.target.value })
                         }
                         placeholder="DL/NRSD/2021/7732"
                         className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
@@ -497,7 +538,7 @@ export const RiderApplyPage: React.FC = () => {
                     type="text"
                     required
                     value={applicationDraft.emergencyName}
-                    onChange={e => updateApplicationDraft({ emergencyName: e.target.value })}
+                    onChange={e => update({ emergencyName: e.target.value })}
                     placeholder="e.g. Nurul Islam"
                     className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                   />
@@ -513,7 +554,7 @@ export const RiderApplyPage: React.FC = () => {
                   <select
                     value={applicationDraft.emergencyRelationship}
                     onChange={e =>
-                      updateApplicationDraft({ emergencyRelationship: e.target.value })
+                      update({ emergencyRelationship: e.target.value })
                     }
                     className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl bg-white focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                   >
@@ -534,7 +575,7 @@ export const RiderApplyPage: React.FC = () => {
                     type="tel"
                     required
                     value={applicationDraft.emergencyPhone}
-                    onChange={e => updateApplicationDraft({ emergencyPhone: e.target.value })}
+                    onChange={e => update({ emergencyPhone: e.target.value })}
                     placeholder="01711223344"
                     className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                   />
@@ -591,9 +632,13 @@ export const RiderApplyPage: React.FC = () => {
                     </button>
                   </div>
                   <div className="capitalize"><strong>Type:</strong> {applicationDraft.vehicleType}</div>
-                  <div><strong>Model:</strong> {applicationDraft.vehicleModel}</div>
-                  <div><strong>Plate:</strong> {applicationDraft.vehicleNumber || 'N/A'}</div>
-                  <div><strong>License:</strong> {applicationDraft.drivingLicenseNumber || 'N/A'}</div>
+                  <div><strong>Model:</strong> {applicationDraft.vehicleModel || 'Not provided'}</div>
+                  {needsMotorDocs && (
+                    <>
+                      <div><strong>Plate:</strong> {applicationDraft.vehicleNumber}</div>
+                      <div><strong>License:</strong> {applicationDraft.drivingLicenseNumber}</div>
+                    </>
+                  )}
                 </div>
 
                 {/* Service Area */}
@@ -658,6 +703,10 @@ export const RiderApplyPage: React.FC = () => {
               >
                 Cancel
               </Link>
+            )}
+
+            {errors.submit && currentStep === 6 && (
+              <p className="text-xs text-rose-600 font-bold basis-full order-last">{errors.submit}</p>
             )}
 
             {currentStep < 6 ? (

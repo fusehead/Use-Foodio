@@ -8,7 +8,7 @@
 import { useEffect } from 'react';
 
 export type AlertKind = 'order' | 'dispatch';
-export type SoundRole = 'partner' | 'rider';
+export type SoundRole = 'partner' | 'rider' | 'admin';
 
 const prefKey = (role: SoundRole) => `foodio_sound_${role}`;
 

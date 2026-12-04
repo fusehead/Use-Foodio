@@ -46,11 +46,11 @@ export const RiderDeliveryDetailPage: React.FC = () => {
   if (!delivery) {
     return (
       <RiderLayout>
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-10 text-center space-y-4">
-          <AlertCircle className="w-10 h-10 text-orange-400 mx-auto" />
-          <h2 className="text-xl font-bold text-white">Delivery Not Found</h2>
-          <p className="text-xs text-neutral-400">
-            The requested delivery ID <span className="font-mono text-white">{id}</span> may have expired or was completed.
+        <div className="bg-white border border-neutral-200/80 rounded-3xl p-10 text-center space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
+          <AlertCircle className="w-10 h-10 text-orange-600 mx-auto" />
+          <h2 className="text-xl font-bold text-neutral-900">Delivery Not Found</h2>
+          <p className="text-xs text-neutral-500">
+            The requested delivery ID <span className="font-mono text-neutral-900">{id}</span> may have expired or was completed.
           </p>
           <Link to="/rider/deliveries">
             <Button variant="primary" size="md">
@@ -79,7 +79,7 @@ export const RiderDeliveryDetailPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <Link
             to="/rider/deliveries"
-            className="inline-flex items-center gap-2 text-xs font-bold text-neutral-400 hover:text-white transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-bold text-neutral-500 hover:text-neutral-900 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to All Deliveries</span>
@@ -89,10 +89,10 @@ export const RiderDeliveryDetailPage: React.FC = () => {
             <span
               className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider ${
                 delivery.status === 'DELIVERED'
-                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                  ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
                   : delivery.status === 'CANCELLED'
-                  ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                  : 'bg-orange-500/10 text-orange-400 border border-orange-500/20'
+                  ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
+                  : 'bg-orange-500/10 text-orange-600 border border-orange-500/20'
               }`}
             >
               Status: {delivery.status.replace(/_/g, ' ')}
@@ -102,8 +102,8 @@ export const RiderDeliveryDetailPage: React.FC = () => {
 
         {/* MAP ROUTE PREVIEW */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs text-neutral-400 px-1">
-            <span className="font-bold text-white">Route Overview & Proximity</span>
+          <div className="flex items-center justify-between text-xs text-neutral-500 px-1">
+            <span className="font-bold text-neutral-900">Route Overview & Proximity</span>
             <span>
               {delivery.distanceKm} km • Est. {delivery.estimatedTimeMinutes} mins
             </span>
@@ -125,9 +125,9 @@ export const RiderDeliveryDetailPage: React.FC = () => {
           {/* Left Column: Restaurant & Customer */}
           <div className="lg:col-span-7 space-y-6">
             {/* Restaurant Card */}
-            <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 sm:p-6 space-y-4">
+            <div className="bg-white border border-neutral-200/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-400">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-600">
                   <Store className="w-4 h-4" />
                   <span>Pickup Location (Restaurant)</span>
                 </div>
@@ -141,27 +141,28 @@ export const RiderDeliveryDetailPage: React.FC = () => {
                       type: 'restaurant',
                     })
                   }
-                  className="px-3 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-3 py-1 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <Phone className="w-3 h-3 text-orange-400" />
+                  <Phone className="w-3 h-3 text-orange-600" />
                   <span>Call Merchant</span>
                 </button>
               </div>
 
               <div>
-                <h3 className="text-lg font-bold text-white">{delivery.restaurant.name}</h3>
-                <p className="text-xs text-neutral-400 mt-1">{delivery.restaurant.address}</p>
+                <h3 className="text-lg font-bold text-neutral-900">{delivery.restaurant.name}</h3>
+                <p className="text-xs text-neutral-500 mt-1">{delivery.restaurant.address}</p>
                 <p className="text-xs text-neutral-500 mt-0.5">Area: {delivery.restaurant.area}</p>
               </div>
             </div>
 
             {/* Customer Card */}
-            <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 sm:p-6 space-y-4">
+            <div className="bg-white border border-neutral-200/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-600">
                   <MapPin className="w-4 h-4" />
                   <span>Dropoff Location (Customer)</span>
                 </div>
+                {delivery.customer.phone && (
                 <button
                   type="button"
                   onClick={() =>
@@ -172,22 +173,25 @@ export const RiderDeliveryDetailPage: React.FC = () => {
                       type: 'customer',
                     })
                   }
-                  className="px-3 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-3 py-1 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <Phone className="w-3 h-3 text-emerald-400" />
+                  <Phone className="w-3 h-3 text-emerald-600" />
                   <span>Call Customer</span>
                 </button>
+                )}
               </div>
 
               <div>
-                <h3 className="text-lg font-bold text-white">{delivery.customer.name}</h3>
-                <p className="text-xs text-neutral-400 mt-1">{delivery.customer.address}</p>
+                <h3 className="text-lg font-bold text-neutral-900">{delivery.customer.name || 'Customer'}</h3>
+                <p className="text-xs text-neutral-500 mt-1">
+                  {delivery.customer.address || 'Exact address and phone are shown after you accept.'}
+                </p>
                 <p className="text-xs text-neutral-500 mt-0.5">Area: {delivery.customer.area}</p>
               </div>
 
               {delivery.customer.instructions && (
-                <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-2xl text-xs text-neutral-300">
-                  <span className="font-bold text-orange-400 block mb-0.5">
+                <div className="p-3 bg-neutral-50 border border-neutral-200/80 rounded-2xl text-xs text-neutral-600">
+                  <span className="font-bold text-orange-600 block mb-0.5">
                     Customer Instructions:
                   </span>
                   <span>{delivery.customer.instructions}</span>
@@ -196,20 +200,20 @@ export const RiderDeliveryDetailPage: React.FC = () => {
             </div>
 
             {/* Package Items */}
-            <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 sm:p-6 space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-400">
+            <div className="bg-white border border-neutral-200/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-500">
                 <Package className="w-4 h-4" />
                 <span>Food Items in Order ({delivery.items.length})</span>
               </div>
 
-              <div className="divide-y divide-neutral-800">
+              <div className="divide-y divide-neutral-200">
                 {delivery.items.map((item, idx) => (
                   <div key={idx} className="py-2.5 flex items-center justify-between text-xs">
-                    <span className="text-white">
-                      <strong className="text-orange-400 mr-2">{item.quantity}x</strong>
+                    <span className="text-neutral-900">
+                      <strong className="text-orange-600 mr-2">{item.quantity}x</strong>
                       {item.name}
                     </span>
-                    <span className="text-neutral-400">৳{item.price * item.quantity}</span>
+                    <span className="text-neutral-500">৳{item.price * item.quantity}</span>
                   </div>
                 ))}
               </div>
@@ -218,27 +222,27 @@ export const RiderDeliveryDetailPage: React.FC = () => {
 
           {/* Right Column: Earnings & Payment Breakdown */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 sm:p-6 space-y-5">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-white">
+            <div className="bg-white border border-neutral-200/80 rounded-3xl p-5 sm:p-6 space-y-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
                 Rider Payout Breakdown
               </h3>
 
-              <div className="p-4 bg-neutral-950 rounded-2xl border border-neutral-800 space-y-3">
-                <div className="flex items-center justify-between text-xs text-neutral-400">
+              <div className="p-4 bg-neutral-50 rounded-2xl border border-neutral-200/80 space-y-3">
+                <div className="flex items-center justify-between text-xs text-neutral-500">
                   <span>Base Pickup Fee</span>
-                  <span className="text-white">৳{delivery.earning.base}</span>
+                  <span className="text-neutral-900">৳{delivery.earning.base}</span>
                 </div>
-                <div className="flex items-center justify-between text-xs text-neutral-400">
+                <div className="flex items-center justify-between text-xs text-neutral-500">
                   <span>Distance Pay ({delivery.distanceKm} km)</span>
-                  <span className="text-white">৳{delivery.earning.distance}</span>
+                  <span className="text-neutral-900">৳{delivery.earning.distance}</span>
                 </div>
-                <div className="flex items-center justify-between text-xs text-neutral-400">
+                <div className="flex items-center justify-between text-xs text-neutral-500">
                   <span>Peak Demand Bonus</span>
-                  <span className="text-white">৳{delivery.earning.bonus}</span>
+                  <span className="text-neutral-900">৳{delivery.earning.bonus}</span>
                 </div>
-                <div className="pt-3 border-t border-neutral-800 flex items-center justify-between">
-                  <span className="text-sm font-bold text-white">Total Trip Earnings</span>
-                  <span className="text-2xl font-black text-emerald-400">
+                <div className="pt-3 border-t border-neutral-200/80 flex items-center justify-between">
+                  <span className="text-sm font-bold text-neutral-900">Total Trip Earnings</span>
+                  <span className="text-2xl font-black text-emerald-600">
                     ৳{delivery.earning.total}
                   </span>
                 </div>
@@ -248,8 +252,8 @@ export const RiderDeliveryDetailPage: React.FC = () => {
               <div
                 className={`p-4 rounded-2xl border ${
                   delivery.paymentMethod === 'cod'
-                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-700'
+                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700'
                 } text-xs space-y-1`}
               >
                 <div className="font-bold flex items-center gap-1.5">
@@ -301,23 +305,23 @@ export const RiderDeliveryDetailPage: React.FC = () => {
       {/* QUICK CALL SIMULATION MODAL */}
       {callModal.open && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 max-w-sm w-full text-center space-y-4">
-            <div className="w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto animate-pulse">
+          <div className="bg-white border border-neutral-200/80 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
+            <div className="w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-600 flex items-center justify-center mx-auto animate-pulse">
               <Phone className="w-7 h-7" />
             </div>
             <div>
               <p className="text-xs uppercase font-bold text-neutral-500">Simulated Call</p>
-              <h4 className="text-lg font-bold text-white mt-1">{callModal.name}</h4>
-              <p className="text-sm font-mono text-emerald-400 mt-0.5">{callModal.phone}</p>
+              <h4 className="text-lg font-bold text-neutral-900 mt-1">{callModal.name}</h4>
+              <p className="text-sm font-mono text-emerald-600 mt-0.5">{callModal.phone}</p>
             </div>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-neutral-500">
               In the live mobile app, this connects your phone dialer via masked VoIP for customer privacy.
             </p>
             <Button
-              variant="outline"
+              variant="dark"
               size="md"
               onClick={() => setCallModal({ ...callModal, open: false })}
-              className="w-full justify-center bg-neutral-800 text-white border-neutral-700 hover:bg-neutral-750"
+              className="w-full justify-center"
             >
               End Call
             </Button>

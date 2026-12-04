@@ -5,13 +5,14 @@ import { Button } from '../../components/common/Button';
 import { FoodioLogo } from '../../components/common/FoodioLogo';
 import { Bike, User, Phone, Mail, MapPin, Lock, ArrowRight, ShieldCheck } from 'lucide-react';
 import { DistrictOptions } from '../../components/common/DistrictOptions';
+import { LAUNCH_DISTRICTS } from '../../data/bangladeshLocations';
 
 export const RiderRegisterPage: React.FC = () => {
   const [formData, setFormData] = useState({
     fullName: '',
     phone: '',
     email: '',
-    area: 'Dhaka',
+    area: LAUNCH_DISTRICTS[0] || '',
     password: '',
     confirmPassword: '',
     agreeTerms: true,

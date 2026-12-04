@@ -17,7 +17,7 @@ export const RiderModal: React.FC<RiderModalProps> = ({ isOpen, onClose }) => {
     fullName: '',
     phone: '',
     nidOrBirthCert: '',
-    area: 'Dhaka',
+    area: '',
     vehicleType: 'motorcycle',
     hasDrivingLicense: true,
     availability: 'full-time',
@@ -26,17 +26,28 @@ export const RiderModal: React.FC<RiderModalProps> = ({ isOpen, onClose }) => {
 
   const [loading, setLoading] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.fullName || !formData.phone) return;
+    if (!formData.area) {
+      setSubmitError('Please select the area where you want to deliver.');
+      return;
+    }
 
     setLoading(true);
+    setSubmitError('');
     try {
-      const res = await FoodioAPI.submitRiderApplication(formData);
+      // A driving licence only applies to motor vehicles.
+      const isMotor = formData.vehicleType === 'motorcycle' || formData.vehicleType === 'scooter';
+      const res = await FoodioAPI.submitRiderApplication({ ...formData, hasDrivingLicense: isMotor && formData.hasDrivingLicense });
       if (res.success && res.data) {
         setSubmittedRef(res.data.referenceId);
       }
+    } catch (err) {
+      console.warn('Could not send the rider application:', err);
+      setSubmitError('Could not send your application. Please check your internet and try again.');
     } finally {
       setLoading(false);
     }
@@ -48,7 +59,7 @@ export const RiderModal: React.FC<RiderModalProps> = ({ isOpen, onClose }) => {
       fullName: '',
       phone: '',
       nidOrBirthCert: '',
-      area: 'Dhaka',
+      area: '',
       vehicleType: 'motorcycle',
       hasDrivingLicense: true,
       availability: 'full-time',
@@ -158,10 +169,12 @@ export const RiderModal: React.FC<RiderModalProps> = ({ isOpen, onClose }) => {
               <div className="relative">
                 <MapPin className="w-4 h-4 text-neutral-400 absolute left-3 top-3 pointer-events-none" />
                 <select
+                  required
                   value={formData.area}
                   onChange={e => setFormData({ ...formData, area: e.target.value })}
                   className="w-full pl-9 pr-3 py-2 text-sm border border-neutral-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#FF3B14] focus:border-transparent appearance-none"
                 >
+                  <option value="">Select your area…</option>
                   <DistrictOptions />
                 </select>
               </div>
@@ -237,6 +250,7 @@ export const RiderModal: React.FC<RiderModalProps> = ({ isOpen, onClose }) => {
               <Button type="button" variant="outline" size="md" onClick={handleReset}>
                 Cancel
               </Button>
+              {submitError && <p className="text-xs text-rose-600 font-bold">{submitError}</p>}
               <Button type="submit" variant="primary" size="md" loading={loading}>
                 Submit Quick Application
               </Button>

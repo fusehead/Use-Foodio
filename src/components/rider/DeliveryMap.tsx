@@ -91,7 +91,7 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
       </a>
 
       <div className="px-4 py-2 bg-neutral-50 border-t border-neutral-200 flex items-center gap-1.5 text-[10px] text-neutral-500">
-        <Info className="w-3.5 h-3.5 text-neutral-400" />
+        <Info className="w-3.5 h-3.5 text-neutral-500" />
         Map by OpenStreetMap. Route and time are estimates; customer pin is approximate to the delivery area.
       </div>
     </div>

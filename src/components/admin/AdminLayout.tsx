@@ -1,3 +1,5 @@
+import { StuckOrdersAlert } from './StuckOrdersAlert';
+import { PriceMismatchAlert } from './PriceMismatchAlert';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AdminSidebar } from './AdminSidebar';
@@ -57,6 +59,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           />
 
           <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+            <StuckOrdersAlert />
+            <PriceMismatchAlert />
             {children}
           </main>
         </div>

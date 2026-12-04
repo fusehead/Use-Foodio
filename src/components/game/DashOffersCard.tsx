@@ -6,7 +6,7 @@ import {
   DashState,
   OPEN_DASH_EVENT,
   describePrize,
-  getDashState,
+  getDashStateCached,
   getMyDashRewards,
   nextGameLabel,
   rewardToPromo,
@@ -32,7 +32,7 @@ export const DashOffersCard: React.FC = () => {
     }
     let alive = true;
     (async () => {
-      const [s, mine] = await Promise.all([getDashState(uid), getMyDashRewards(uid)]);
+      const [s, mine] = await Promise.all([getDashStateCached(uid), getMyDashRewards(uid)]);
       const live = mine.filter(r => promoIsLive(rewardToPromo(r)));
       const used = live.length ? await getUsedPromoCodes(uid, live.map(r => r.code)) : [];
       if (!alive) return;

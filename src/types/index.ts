@@ -545,6 +545,8 @@ export interface RiderNotification {
   title: string;
   message: string;
   time: string;
+  /** When it was created (ms). `time` is only the fallback text for older saved notifications. */
+  at?: number;
   read: boolean;
   type: 'request' | 'delivery' | 'earnings' | 'system' | 'announcement';
   link?: string;

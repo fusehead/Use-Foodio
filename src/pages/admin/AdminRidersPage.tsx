@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { AdminRider } from '../../types/admin';
 import { DistrictOptions } from '../../components/common/DistrictOptions';
+import { LAUNCH_DISTRICTS } from '../../data/bangladeshLocations';
+import { randomPassword } from '../../services/randomPassword';
 
 export const AdminRidersPage: React.FC = () => {
   const { riders, riderApplications, addRider, refreshRidersFromCloud } = useAdmin();
@@ -53,10 +55,10 @@ export const AdminRidersPage: React.FC = () => {
   const [newRiderId, setNewRiderId] = useState('');
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('+880 1');
-  const [newVehicleType, setNewVehicleType] = useState<'motorcycle' | 'bicycle' | 'scooter'>('motorcycle');
+  const [newVehicleType, setNewVehicleType] = useState<'' | 'motorcycle' | 'bicycle' | 'scooter'>('');
   const [newVehicleNumber, setNewVehicleNumber] = useState('');
-  const [newArea, setNewArea] = useState('Dhaka');
-  const [newPassword, setNewPassword] = useState('rider123');
+  const [newArea, setNewArea] = useState('');
+  const [newPassword, setNewPassword] = useState(() => randomPassword());
 
   // Password Change
   const [targetPassword, setTargetPassword] = useState('');
@@ -75,10 +77,10 @@ export const AdminRidersPage: React.FC = () => {
     setNewRiderId(`RIDER-${nextNum}`);
     setNewName('');
     setNewPhone('+880 1');
-    setNewVehicleType('motorcycle');
-    setNewVehicleNumber('DHAKA-METRO-HA-');
-    setNewArea('Dhaka');
-    setNewPassword('rider123');
+    setNewVehicleType('');
+    setNewVehicleNumber('');
+    setNewArea('');
+    setNewPassword(randomPassword());
     setIsAddRiderOpen(true);
   };
 
@@ -88,7 +90,15 @@ export const AdminRidersPage: React.FC = () => {
       alert('Please fill out Rider ID, Name, and Phone.');
       return;
     }
-    const pass = newPassword.trim() || 'rider123';
+    if (!newVehicleType) {
+      alert('Please select the rider\'s vehicle type.');
+      return;
+    }
+    if (!newArea) {
+      alert('Please select the rider\'s service area (delivery zone).');
+      return;
+    }
+    const pass = newPassword.trim();
     if (pass.length < MIN_PORTAL_PASSWORD) {
       alert(`Password must be at least ${MIN_PORTAL_PASSWORD} characters.`);
       return;
@@ -103,7 +113,7 @@ export const AdminRidersPage: React.FC = () => {
         phone: newPhone.trim(),
         password: pass,
         vehicleType: newVehicleType,
-        vehicleNumber: newVehicleNumber.trim(),
+        vehicleNumber: newVehicleType === 'bicycle' ? '' : newVehicleNumber.trim(),
         area: newArea,
         status: 'Active',
       });
@@ -115,7 +125,7 @@ export const AdminRidersPage: React.FC = () => {
         email: '',
         vehicleType: newVehicleType,
         vehicleModel: '',
-        vehicleNumber: newVehicleNumber.trim(),
+        vehicleNumber: newVehicleType === 'bicycle' ? '' : newVehicleNumber.trim(),
         drivingLicenseNumber: '',
         serviceArea: [newArea],
         rating: 0,
@@ -157,7 +167,7 @@ export const AdminRidersPage: React.FC = () => {
           phone: selectedRider.phone,
           password: pass,
           vehicleType: selectedRider.vehicleType,
-          vehicleNumber: selectedRider.vehicleNumber || 'DHAKA-METRO',
+          vehicleNumber: selectedRider.vehicleNumber || '',
           area: selectedRider.serviceArea.join(', '),
           status: 'Active',
         });
@@ -363,7 +373,7 @@ export const AdminRidersPage: React.FC = () => {
                             type="button"
                             onClick={() => {
                               setSelectedRider(rider);
-                              setTargetPassword('rider123');
+                              setTargetPassword(randomPassword());
                               setIsPasswordModalOpen(true);
                             }}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 hover:text-white text-xs font-bold cursor-pointer"
@@ -478,10 +488,12 @@ export const AdminRidersPage: React.FC = () => {
                     Vehicle Type
                   </label>
                   <select
+                    required
                     value={newVehicleType}
                     onChange={e => setNewVehicleType(e.target.value as any)}
                     className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white focus:outline-none focus:border-[#FF3B14]"
                   >
+                    <option value="">Select vehicle…</option>
                     <option value="motorcycle">Motorcycle</option>
                     <option value="bicycle">Bicycle</option>
                     <option value="scooter">Electric Scooter</option>
@@ -517,18 +529,20 @@ export const AdminRidersPage: React.FC = () => {
                     className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white focus:outline-none focus:border-[#FF3B14]"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-neutral-300 uppercase mb-1">
-                    Vehicle Reg No.
-                  </label>
-                  <input
-                    type="text"
-                    value={newVehicleNumber}
-                    onChange={e => setNewVehicleNumber(e.target.value)}
-                    placeholder="DHAKA-METRO-HA-12"
-                    className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-[#FF3B14]"
-                  />
-                </div>
+                {newVehicleType !== 'bicycle' && (
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-300 uppercase mb-1">
+                      Vehicle Reg No.
+                    </label>
+                    <input
+                      type="text"
+                      value={newVehicleNumber}
+                      onChange={e => setNewVehicleNumber(e.target.value)}
+                      placeholder="Plate number"
+                      className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-[#FF3B14]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
@@ -536,10 +550,12 @@ export const AdminRidersPage: React.FC = () => {
                   Service Area
                 </label>
                 <select
+                  required
                   value={newArea}
                   onChange={e => setNewArea(e.target.value)}
                   className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white focus:outline-none focus:border-[#FF3B14]"
                 >
+                  <option value="">Select service area…</option>
                   <DistrictOptions />
                 </select>
               </div>
@@ -555,6 +571,13 @@ export const AdminRidersPage: React.FC = () => {
                   onChange={e => setNewPassword(e.target.value)}
                   className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-[#FF3B14]"
                 />
+                <button
+                  type="button"
+                  onClick={() => setNewPassword(randomPassword())}
+                  className="mt-1.5 text-[11px] font-bold text-amber-400 hover:text-amber-300 cursor-pointer"
+                >
+                  Generate a new random password
+                </button>
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-2">
@@ -613,6 +636,13 @@ export const AdminRidersPage: React.FC = () => {
                   placeholder={`Min ${MIN_PORTAL_PASSWORD} characters`}
                   className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-[#FF3B14]"
                 />
+                <button
+                  type="button"
+                  onClick={() => setTargetPassword(randomPassword())}
+                  className="mt-1.5 text-[11px] font-bold text-amber-400 hover:text-amber-300 cursor-pointer"
+                >
+                  Generate a new random password
+                </button>
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-2">

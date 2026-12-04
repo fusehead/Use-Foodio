@@ -39,8 +39,7 @@ export const RiderSettingsPage: React.FC = () => {
   };
 
   const handleLogout = () => {
-    riderLogout();
-    navigate('/rider/login');
+    if (riderLogout()) navigate('/rider/login');
   };
 
   const handleResetDemo = () => {
@@ -55,32 +54,32 @@ export const RiderSettingsPage: React.FC = () => {
       <div className="space-y-6 max-w-3xl">
         {/* Header */}
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-white">Rider App Settings</h1>
-          <p className="text-xs sm:text-sm text-neutral-400 mt-1">
+          <h1 className="text-xl sm:text-2xl font-black text-neutral-900">Rider App Settings</h1>
+          <p className="text-xs sm:text-sm text-neutral-500 mt-1">
             Configure order alert chimes, GPS routing preferences, and application behaviors.
           </p>
         </div>
 
         {savedSuccess && (
-          <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-400 text-xs flex items-center gap-2">
+          <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-600 text-xs flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" />
             <span>Preferences saved successfully.</span>
           </div>
         )}
 
         {/* SETTINGS SECTIONS */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl divide-y divide-neutral-800">
+        <div className="bg-white border border-neutral-200/80 rounded-3xl divide-y divide-neutral-200 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
           {/* Sound & Notifications */}
           <div className="p-5 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-400">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-600">
               <Volume2 className="w-4 h-4" />
               <span>Audio & Dispatch Alerts</span>
             </div>
 
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-bold text-white">Order Chime & High Volume</p>
-                <p className="text-xs text-neutral-400">
+                <p className="text-sm font-bold text-neutral-900">Order Chime & High Volume</p>
+                <p className="text-xs text-neutral-500">
                   Plays audio chime when a new delivery request is dispatched to your device.
                 </p>
               </div>
@@ -88,7 +87,7 @@ export const RiderSettingsPage: React.FC = () => {
                 type="button"
                 onClick={() => setSoundEnabled(!soundEnabled)}
                 className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors cursor-pointer ${
-                  soundEnabled ? 'bg-[#FF3B14]' : 'bg-neutral-700'
+                  soundEnabled ? 'bg-[#FF3B14]' : 'bg-neutral-200'
                 }`}
               >
                 <span
@@ -102,7 +101,7 @@ export const RiderSettingsPage: React.FC = () => {
 
           {/* Navigation GPS */}
           <div className="p-5 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-400">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600">
               <Navigation className="w-4 h-4" />
               <span>GPS & Navigation Mode</span>
             </div>
@@ -111,8 +110,8 @@ export const RiderSettingsPage: React.FC = () => {
               <label
                 className={`p-4 rounded-2xl border cursor-pointer ${
                   navApp === 'in_app'
-                    ? 'border-[#FF3B14] bg-[#FF3B14]/10 text-white'
-                    : 'border-neutral-800 bg-neutral-950 text-neutral-400'
+                    ? 'border-[#FF3B14] bg-[#FF3B14]/10 text-neutral-900'
+                    : 'border-neutral-200/80 bg-neutral-50 text-neutral-500'
                 }`}
               >
                 <input
@@ -122,8 +121,8 @@ export const RiderSettingsPage: React.FC = () => {
                   onChange={() => setNavApp('in_app')}
                   className="hidden"
                 />
-                <p className="font-bold text-white mb-0.5">Foodio In-App Map</p>
-                <p className="text-[11px] text-neutral-400">
+                <p className="font-bold text-neutral-900 mb-0.5">Foodio In-App Map</p>
+                <p className="text-[11px] text-neutral-500">
                   Optimized for Bangladesh alleys, shortcuts, and river crossings.
                 </p>
               </label>
@@ -131,8 +130,8 @@ export const RiderSettingsPage: React.FC = () => {
               <label
                 className={`p-4 rounded-2xl border cursor-pointer ${
                   navApp === 'google_maps'
-                    ? 'border-[#FF3B14] bg-[#FF3B14]/10 text-white'
-                    : 'border-neutral-800 bg-neutral-950 text-neutral-400'
+                    ? 'border-[#FF3B14] bg-[#FF3B14]/10 text-neutral-900'
+                    : 'border-neutral-200/80 bg-neutral-50 text-neutral-500'
                 }`}
               >
                 <input
@@ -142,8 +141,8 @@ export const RiderSettingsPage: React.FC = () => {
                   onChange={() => setNavApp('google_maps')}
                   className="hidden"
                 />
-                <p className="font-bold text-white mb-0.5">External Google Maps</p>
-                <p className="text-[11px] text-neutral-400">
+                <p className="font-bold text-neutral-900 mb-0.5">External Google Maps</p>
+                <p className="text-[11px] text-neutral-500">
                   Launches native Google Maps app upon accepting trip.
                 </p>
               </label>
@@ -152,7 +151,7 @@ export const RiderSettingsPage: React.FC = () => {
 
           {/* Language Preference */}
           <div className="p-5 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-600">
               <Globe className="w-4 h-4" />
               <span>Language / ভাষা</span>
             </div>
@@ -163,8 +162,8 @@ export const RiderSettingsPage: React.FC = () => {
                 onClick={() => setLanguage('en')}
                 className={`p-3 rounded-2xl border font-bold transition-colors cursor-pointer ${
                   language === 'en'
-                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-400'
-                    : 'border-neutral-800 bg-neutral-950 text-neutral-400'
+                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600'
+                    : 'border-neutral-200/80 bg-neutral-50 text-neutral-500'
                 }`}
               >
                 English
@@ -174,8 +173,8 @@ export const RiderSettingsPage: React.FC = () => {
                 onClick={() => setLanguage('bn')}
                 className={`p-3 rounded-2xl border font-bold transition-colors cursor-pointer ${
                   language === 'bn'
-                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-400'
-                    : 'border-neutral-800 bg-neutral-950 text-neutral-400'
+                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600'
+                    : 'border-neutral-200/80 bg-neutral-50 text-neutral-500'
                 }`}
               >
                 বাংলা (Bengali)
@@ -185,21 +184,21 @@ export const RiderSettingsPage: React.FC = () => {
 
           {/* Emergency Safety Hotline */}
           <div className="p-5 sm:p-6 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-400">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-600">
               <ShieldAlert className="w-4 h-4" />
               <span>Rider Safety & Emergency Contact</span>
             </div>
 
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-neutral-500">
               In case of road accident, harassment, or vehicle emergency during delivery hours, contact Foodio Dispatch immediately:
             </p>
 
-            <div className="p-3 bg-neutral-950 rounded-2xl border border-neutral-800 flex items-center justify-between text-xs">
+            <div className="p-3 bg-neutral-50 rounded-2xl border border-neutral-200/80 flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">
-                <PhoneCall className="w-4 h-4 text-emerald-400" />
-                <span className="font-bold text-white">Foodio Dispatch Lead</span>
+                <PhoneCall className="w-4 h-4 text-emerald-600" />
+                <span className="font-bold text-neutral-900">Foodio Dispatch Lead</span>
               </div>
-              <span className="font-mono font-bold text-emerald-400">+880 1800-FOODIO</span>
+              <span className="font-mono font-bold text-emerald-600">+880 1800-FOODIO</span>
             </div>
           </div>
         </div>
@@ -210,7 +209,7 @@ export const RiderSettingsPage: React.FC = () => {
             variant="outline"
             size="md"
             onClick={handleResetDemo}
-            className="w-full sm:w-auto bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white"
+            className="w-full sm:w-auto bg-white border-neutral-200/80 text-neutral-500 hover:text-neutral-900"
           >
             <RefreshCw className="w-4 h-4 mr-1.5" />
             <span>Reset Demo State</span>
@@ -221,7 +220,7 @@ export const RiderSettingsPage: React.FC = () => {
               variant="outline"
               size="md"
               onClick={handleLogout}
-              className="bg-rose-500/10 border-rose-500/30 text-rose-400 hover:bg-rose-500/20"
+              className="bg-rose-500/10 border-rose-500/30 text-rose-600 hover:bg-rose-500/20"
             >
               <LogOut className="w-4 h-4 mr-1.5" />
               <span>Log Out</span>

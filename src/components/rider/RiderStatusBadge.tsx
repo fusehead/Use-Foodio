@@ -45,7 +45,7 @@ export const RiderStatusBadge: React.FC<RiderStatusBadgeProps> = ({
           sub: 'Short rest or fuel stop',
           icon: <AlertCircle className="w-3.5 h-3.5 text-neutral-600" />,
           classes: 'bg-neutral-100 text-neutral-800 border-neutral-300',
-          dot: 'bg-neutral-500',
+          dot: 'bg-neutral-400',
         };
       case 'offline':
       default:

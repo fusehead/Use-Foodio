@@ -26,6 +26,7 @@ import {
 import { SoundGate } from '../common/SoundGate';
 import { RiderAvatar } from './RiderAvatar';
 import { RiderKycGate } from './RiderKycGate';
+import { RiderToast } from './RiderToast';
 
 interface RiderLayoutProps {
   children: React.ReactNode;
@@ -75,7 +76,12 @@ export const RiderLayout: React.FC<RiderLayoutProps> = ({ children }) => {
     );
   }
   if (!kyc || kyc.status === 'rejected') {
-    return <RiderKycGate />;
+    return (
+      <>
+        <RiderKycGate />
+        <RiderToast />
+      </>
+    );
   }
 
   const availableCount = availableRequests.length;
@@ -161,13 +167,13 @@ export const RiderLayout: React.FC<RiderLayoutProps> = ({ children }) => {
   ];
 
   const handleLogout = () => {
-    riderLogout();
-    navigate('/rider/login');
+    if (riderLogout()) navigate('/rider/login');
   };
 
   return (
-    <div className="min-h-screen bg-neutral-100/70 text-neutral-900 flex">
+    <div className="min-h-screen bg-[#F6F7F9] text-neutral-900 flex">
       <SoundGate />
+      <RiderToast />
       {/* ================= DESKTOP SIDEBAR ================= */}
       <aside className="hidden lg:flex lg:flex-col w-64 bg-white border-r border-neutral-200/90 shrink-0 select-none">
         {/* Brand header */}
@@ -334,7 +340,7 @@ export const RiderLayout: React.FC<RiderLayoutProps> = ({ children }) => {
               to={item.path}
               className={`relative flex flex-col items-center gap-1 py-1 px-3 rounded-2xl transition-all ${
                 isActive
-                  ? 'text-[#FF3B14] font-extrabold'
+                  ? 'text-[#FF3B14] font-extrabold bg-[#FF3B14]/10'
                   : item.highlight
                   ? 'text-emerald-600 font-bold'
                   : 'text-neutral-500 hover:text-neutral-900 font-medium'

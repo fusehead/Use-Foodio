@@ -21,3 +21,17 @@ Phones register themselves in `fcmTokens` when someone logs in on the customer, 
 If you set "When tapped, open" in the admin form, tapping the notification opens that page in the app.
 Scheduled messages are sent when their time arrives (checked every 30 seconds). The result (`sentCount`, `failedCount`) is written back on the document.
 If the worker is not running, messages simply wait and are sent when it starts.
+
+## Order guard (price check) - `order-guard.js`
+The customer app works out the order total itself, so this second worker re-checks every new order against the real menu,
+delivery fee and promo code and writes `priceCheck: ok | mismatch` on the order. A mismatch shows as an amber alert at the top of
+every admin page (button **Reviewed** clears it). It uses the same `serviceAccountKey.json`:
+```
+cd push-worker
+node order-guard.js
+pm2 start order-guard.js --name foodio-guard && pm2 save
+```
+- By default it only FLAGS. To also cancel a failing order automatically start it with `AUTO_CANCEL_ON_MISMATCH=true`
+  (careful: a restaurant that changed a price a minute ago would also be cancelled; the customer app now refreshes old prices
+  before ordering, so this is rare).
+- If it is not running, orders still work; they just are not checked until it starts (it checks every waiting order on start).

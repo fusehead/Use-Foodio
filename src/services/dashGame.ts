@@ -140,24 +140,37 @@ export type DashState =
   | { kind: 'played'; weekIndex: number; settings: DashSettings }
   | { kind: 'available'; weekIndex: number; settings: DashSettings; spotsLeft: number };
 
-/** What should this customer see right now? */
+/** What should this customer see right now? (settings, this week's play and the weekly counter are read in parallel) */
 export async function getDashState(uid: string): Promise<DashState> {
-  const settings = await loadDashSettings();
-  if (!settings.enabled) return { kind: 'off' };
   const weekIndex = weekIndexOf(Date.now());
-  try {
-    const play = await getDoc(doc(db, DASH_PLAYS, `${uid}_${weekIndex}`));
-    if (play.exists()) return { kind: 'played', weekIndex, settings };
-    const stats = await getDoc(doc(db, DASH_STATS, String(weekIndex)));
-    const players = stats.exists() ? Number((stats.data() as any).players) || 0 : 0;
-    const spotsLeft = settings.weeklyPlayerLimit - players;
-    if (spotsLeft <= 0) return { kind: 'full', weekIndex, settings };
-    return { kind: 'available', weekIndex, settings, spotsLeft };
-  } catch (e) {
-    console.warn('Could not read Dash game state:', e);
-    return { kind: 'off' };
-  }
+  const [settings, play, stats] = await Promise.all([
+    loadDashSettings(),
+    getDoc(doc(db, DASH_PLAYS, `${uid}_${weekIndex}`)).catch(() => null),
+    getDoc(doc(db, DASH_STATS, String(weekIndex))).catch(() => null),
+  ]);
+  if (!settings.enabled) return { kind: 'off' };
+  if (!play || !stats) return { kind: 'off' }; // could not read (offline / rules): do not show the game
+  if (play.exists()) return { kind: 'played', weekIndex, settings };
+  const players = stats.exists() ? Number((stats.data() as any).players) || 0 : 0;
+  const spotsLeft = settings.weeklyPlayerLimit - players;
+  if (spotsLeft <= 0) return { kind: 'full', weekIndex, settings };
+  return { kind: 'available', weekIndex, settings, spotsLeft };
 }
+
+let stateCache: { uid: string; at: number; p: Promise<DashState> } | null = null;
+/** Same as getDashState, but reuses a result younger than 60 s so the popup can be prefetched right after login. */
+export function getDashStateCached(uid: string, force = false): Promise<DashState> {
+  if (!force && stateCache && stateCache.uid === uid && Date.now() - stateCache.at < 60_000) return stateCache.p;
+  const p = getDashState(uid);
+  stateCache = { uid, at: Date.now(), p };
+  p.then(st => {
+    if (st.kind === 'off' && stateCache && stateCache.p === p) stateCache = null; // do not remember a failed read
+  });
+  return p;
+}
+export const invalidateDashState = () => {
+  stateCache = null;
+};
 
 // ------------------------------------------------------------------ play
 /**
@@ -180,12 +193,15 @@ export async function startDashPlay(uid: string): Promise<{ weekIndex: number }>
       tx.set(playRef, { uid, weekIndex, status: 'playing', startedAt: serverTimestamp() });
       tx.set(statsRef, { weekIndex, players: players + 1, updatedAt: Date.now() });
     });
+    invalidateDashState();
     return { weekIndex };
   } catch (e: any) {
     const m = e?.message;
     if (m === 'DASH_OFF' || m === 'DASH_PLAYED' || m === 'DASH_FULL') throw e;
     console.warn('Could not start the Dash game:', e);
-    throw new Error('DASH_UNAVAILABLE');
+    const err: any = new Error('DASH_UNAVAILABLE');
+    err.code = e?.code || 'unknown'; // shown in the popup so a failure can be diagnosed from a screenshot
+    throw err;
   }
 }
 
@@ -203,6 +219,7 @@ const newRewardCode = (): string => {
  * Returns the reward (won) or null (lost).
  */
 export async function finishDashPlay(uid: string, weekIndex: number, won: boolean): Promise<DashReward | null> {
+  invalidateDashState();
   const playRef = doc(db, DASH_PLAYS, `${uid}_${weekIndex}`);
   if (!won) {
     try {

@@ -1,3 +1,4 @@
+import { submitQuickRiderApplication } from './riderApplications';
 import {
   Category,
   Restaurant,
@@ -243,7 +244,7 @@ export const FoodioAPI = {
         orderNumber: orderId,
         customerName: payload.customerName || payload.deliveryAddress?.customerName || 'Customer',
         phone: payload.phone || payload.deliveryAddress?.phone || '',
-        area: payload.area || payload.deliveryAddress?.area || 'Dhaka',
+        area: payload.area || payload.deliveryAddress?.area || '',
         address: payload.address || payload.deliveryAddress?.address || '',
         instructions: payload.instructions || payload.deliveryAddress?.instructions || '',
         customerId: (payload as any).customerId || '',
@@ -308,8 +309,8 @@ export const FoodioAPI = {
 
   // POST /rider-application
   async submitRiderApplication(payload: RiderApplication): Promise<ApiResponse<{ referenceId: string }>> {
-    await new Promise(resolve => setTimeout(resolve, 600));
-    const ref = `FOODIO-RIDER-${Date.now().toString().slice(-5)}`;
+    // Saved in Firestore (riderApplications) so the admin panel really receives it.
+    const ref = await submitQuickRiderApplication(payload);
     return {
       success: true,
       data: { referenceId: ref },

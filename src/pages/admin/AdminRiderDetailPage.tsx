@@ -165,14 +165,18 @@ export const AdminRiderDetailPage: React.FC = () => {
                 <span className="text-neutral-500">Vehicle Model:</span>
                 <span className="text-white font-bold">{rider.vehicleModel}</span>
               </div>
-              <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
-                <span className="text-neutral-500">License Plate Number:</span>
-                <span className="text-white font-mono font-bold">{rider.vehicleNumber}</span>
-              </div>
-              <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
-                <span className="text-neutral-500">BRTA Driving License:</span>
-                <span className="text-white font-mono font-bold">{rider.drivingLicenseNumber}</span>
-              </div>
+              {(rider.vehicleType === 'motorcycle' || rider.vehicleType === 'scooter') && (
+                <>
+                  <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
+                    <span className="text-neutral-500">License Plate Number:</span>
+                    <span className="text-white font-mono font-bold">{rider.vehicleNumber || '—'}</span>
+                  </div>
+                  <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
+                    <span className="text-neutral-500">BRTA Driving License:</span>
+                    <span className="text-white font-mono font-bold">{rider.drivingLicenseNumber || '—'}</span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 

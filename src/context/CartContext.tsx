@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CartItem, MenuItem, MenuItemVariant, Restaurant } from '../types';
+import { getStoredRestaurants } from '../services/restaurantStorage';
 
 interface CartContextType {
   cartItems: CartItem[];
@@ -24,6 +25,12 @@ interface CartContextType {
   setQuickViewItem: (item: MenuItem | null) => void;
   conflictItem: { item: MenuItem; restaurant?: Partial<Restaurant>; quantity: number } | null;
   resolveConflict: (proceed: boolean) => void;
+  /**
+   * Bring the cart in line with the restaurant's CURRENT menu: dish / size prices and the delivery fee are refreshed,
+   * dishes that are no longer on the menu are removed. Fixes stale carts and "Order again" (old prices).
+   * Returns what happened so the page can tell the customer. Does nothing while the menu is not loaded.
+   */
+  syncCartWithMenu: () => { changed: boolean; removed: number };
 }
 
 /** A chosen size becomes its own cart line: own id, name with the size, and the size's price. */
@@ -156,6 +163,44 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCartItems([]);
   };
 
+  const syncCartWithMenu = (): { changed: boolean; removed: number } => {
+    if (cartItems.length === 0) return { changed: false, removed: 0 };
+    const rid = cartItems[0].restaurantId;
+    const rest = getStoredRestaurants().find(r => r.id === rid || r.slug === rid);
+    if (!rest || !Array.isArray(rest.menu) || rest.menu.length === 0) return { changed: false, removed: 0 };
+    const liveFee = typeof rest.deliveryFee === 'number' ? rest.deliveryFee : 20;
+    let changed = false;
+    let removed = 0;
+    const next: CartItem[] = [];
+    for (const ci of cartItems) {
+      const baseId = ci.item.baseItemId || ci.item.id;
+      const menuItem = rest.menu.find(m => m.id === baseId);
+      if (!menuItem) {
+        removed++;
+        changed = true;
+        continue;
+      }
+      let price = menuItem.price;
+      if (ci.item.variantLabel) {
+        const v = (menuItem.variants || []).find(x => x.label === ci.item.variantLabel);
+        if (!v) {
+          removed++;
+          changed = true;
+          continue;
+        }
+        price = v.price;
+      }
+      if (price !== ci.item.price || liveFee !== ci.restaurantDeliveryFee) {
+        changed = true;
+        next.push({ ...ci, item: { ...ci.item, price }, restaurantDeliveryFee: liveFee });
+      } else {
+        next.push(ci);
+      }
+    }
+    if (changed) setCartItems(next);
+    return { changed, removed };
+  };
+
   const itemCount = cartItems.reduce((acc, ci) => acc + ci.quantity, 0);
   const subtotal = cartItems.reduce((acc, ci) => acc + ci.item.price * ci.quantity, 0);
   const total = subtotal > 0 ? subtotal + deliveryFee : 0;
@@ -180,6 +225,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setQuickViewItem,
         conflictItem,
         resolveConflict,
+        syncCartWithMenu,
       }}
     >
       {children}

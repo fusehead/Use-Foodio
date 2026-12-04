@@ -3,6 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "scripts": { "start": "node worker.js" },
-  "dependencies": { "firebase-admin": "^13.0.0" }
+  "scripts": {
+    "start": "node worker.js",
+    "guard": "node order-guard.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
 }

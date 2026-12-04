@@ -14,7 +14,7 @@ import { DistrictOptions } from '../components/common/DistrictOptions';
 import { AddressPinPicker } from '../components/maps/AddressPinPicker';
 import { checkDeliveryRange } from '../services/delivery';
 import { useCityStates, isCityOpen } from '../services/serviceAreas';
-import { isLaunchDistrict } from '../data/bangladeshLocations';
+import { isLaunchDistrict, LAUNCH_CITIES } from '../data/bangladeshLocations';
 import type { LatLng } from '../services/nearby';
 import {
   MapPin,
@@ -34,6 +34,10 @@ import {
   Bookmark,
 } from 'lucide-react';
 
+// Online payment (bKash / Nagad / Cards) has no gateway connected yet, so it is hidden: Cash on Delivery only.
+// Set to true again only after a real payment gateway is wired into checkout.
+const ONLINE_PAYMENT_ENABLED = false;
+
 export const CheckoutPage: React.FC = () => {
   const {
     cartItems,
@@ -42,6 +46,7 @@ export const CheckoutPage: React.FC = () => {
     deliveryFee,
     total,
     clearCart,
+    syncCartWithMenu,
   } = useCart();
   const { selectedLocation, availableLocations } = useLocation();
   const { user, addresses, addOrder } = useAuth();
@@ -51,17 +56,18 @@ export const CheckoutPage: React.FC = () => {
   const defaultAddr = addresses.find(a => a.isDefault) || addresses[0];
 
   // Form State
-  const [customerName, setCustomerName] = useState(user?.name || 'Ahnaf Mahir');
-  const [phone, setPhone] = useState(user?.phone || '01712345678');
+  const [customerName, setCustomerName] = useState(user?.name || '');
+  const [phone, setPhone] = useState(user?.phone || '');
   const [address, setAddress] = useState(defaultAddr?.address || '');
-  const [area, setArea] = useState(defaultAddr?.area || (selectedLocation || 'Dhaka'));
+  const [area, setArea] = useState(defaultAddr?.area || selectedLocation || LAUNCH_CITIES[0]?.district || '');
   const [pin, setPin] = useState<LatLng | null>(
     typeof defaultAddr?.lat === 'number' && typeof defaultAddr?.lng === 'number'
       ? { lat: defaultAddr.lat, lng: defaultAddr.lng }
       : null
   );
   const [instructions, setInstructions] = useState(defaultAddr?.instructions || 'Please call upon arrival at the gate.');
-  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'online'>('cod');
+  const [paymentMethodRaw, setPaymentMethod] = useState<'cod' | 'online'>('cod');
+  const paymentMethod: 'cod' | 'online' = ONLINE_PAYMENT_ENABLED ? paymentMethodRaw : 'cod';
   const [promoCode, setPromoCode] = useState('');
   const [discount, setDiscount] = useState(0);
   const [promoApplied, setPromoApplied] = useState(false);
@@ -157,6 +163,28 @@ export const CheckoutPage: React.FC = () => {
     return () => window.removeEventListener('foodio_restaurants_updated', check);
   }, [cartItems]);
 
+  // Prices / delivery fee must match the restaurant's CURRENT menu (a cart or an "Order again" can hold old prices).
+  const [cartNotice, setCartNotice] = useState<string | null>(null);
+  useEffect(() => {
+    const run = () => {
+      const r = syncCartWithMenu();
+      if (r.changed) {
+        // the coupon amount was worked out from the old prices, so it must be applied again
+        resetPromo();
+        setPromoMsg('');
+        setCartNotice(
+          r.removed > 0
+            ? "The restaurant's menu changed: some dishes are no longer available and were removed, and prices were updated. Please check your order and re-apply your coupon."
+            : 'The restaurant updated its prices or delivery fee. Your order was refreshed to the latest prices. Please check the total and re-apply your coupon.'
+        );
+      }
+    };
+    run();
+    window.addEventListener('foodio_restaurants_updated', run);
+    return () => window.removeEventListener('foodio_restaurants_updated', run);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartItems]);
+
   // Delivery range: is the customer's pin inside this restaurant's delivery radius?
   const cartRestaurant = (() => {
     const rid = cartItems[0]?.restaurantId;
@@ -180,6 +208,16 @@ export const CheckoutPage: React.FC = () => {
     e.preventDefault();
     if (orderBlocked) return;
     if (!customerName || !phone || !address || cartItems.length === 0) return;
+    // Last look at the live menu: if anything changed, show the new total and let the customer confirm again.
+    if (syncCartWithMenu().changed) {
+      setPlaceError('Prices or delivery fee just changed at this restaurant. We updated your order: please check the new total and press Place Order again.');
+      return;
+    }
+    const orderRestaurantId = cartItems[0]?.restaurantId;
+    if (!orderRestaurantId || !area) {
+      setPlaceError('Something is missing in your order (restaurant or delivery area). Please go back to the restaurant and add your items again.');
+      return;
+    }
 
     setLoading(true);
     setPlaceError(null);
@@ -215,7 +253,7 @@ export const CheckoutPage: React.FC = () => {
 
       const res = await FoodioAPI.placeDemoOrder({
         id: demoId,
-        restaurantId: cartItems[0]?.restaurantId || 'narsingdi-burger-house',
+        restaurantId: orderRestaurantId,
         restaurantName: currentRestaurantName || 'Restaurant',
         restaurantImage: cartItems[0]?.item.image || 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=500&q=80',
         deliveryAddress: deliveryInfo,
@@ -239,7 +277,7 @@ export const CheckoutPage: React.FC = () => {
         // Also persist order into AuthContext for live tracking & history
         const newOrder: Order = {
           id: res.data.orderId,
-          restaurantId: cartItems[0]?.restaurantId || 'narsingdi-burger-house',
+          restaurantId: orderRestaurantId,
           restaurantName: currentRestaurantName || 'Restaurant',
           restaurantImage: cartItems[0]?.item.image || 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=500&q=80',
           items: [...cartItems],
@@ -519,7 +557,7 @@ export const CheckoutPage: React.FC = () => {
                 </h3>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className={`grid grid-cols-1 gap-3 ${ONLINE_PAYMENT_ENABLED ? 'sm:grid-cols-2' : ''}`}>
                 {/* Cash on Delivery */}
                 <label
                   className={`p-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer transition-all ${
@@ -546,7 +584,8 @@ export const CheckoutPage: React.FC = () => {
                   />
                 </label>
 
-                {/* Online Payment */}
+                {/* Online Payment (hidden until a payment gateway is connected) */}
+                {ONLINE_PAYMENT_ENABLED && (
                 <label
                   className={`p-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer transition-all ${
                     paymentMethod === 'online'
@@ -571,6 +610,7 @@ export const CheckoutPage: React.FC = () => {
                     className="w-4 h-4 accent-[#FF3B14]"
                   />
                 </label>
+                )}
               </div>
             </div>
           </div>
@@ -657,6 +697,12 @@ export const CheckoutPage: React.FC = () => {
                   <span className="text-[#FF3B14] text-lg">৳{finalTotal}</span>
                 </div>
               </div>
+
+              {cartNotice && (
+                <div role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                  {cartNotice}
+                </div>
+              )}
 
               {placeError && (
                 <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">

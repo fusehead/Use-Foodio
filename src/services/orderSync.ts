@@ -20,9 +20,10 @@ import {
   getDoc,
   onSnapshot,
   query,
-  runTransaction,
   setDoc,
+  updateDoc,
   where,
+  writeBatch,
   Unsubscribe,
 } from 'firebase/firestore';
 import { db, ORDERS_COLLECTION } from './firebase';
@@ -88,10 +89,14 @@ export function subscribeRestaurantOrders(
   }
 }
 
-/** Orders the restaurant accepted that no rider has taken yet. */
+/**
+ * Orders the restaurant accepted that no rider has taken yet: the rider's "dispatch board".
+ * Riders read ONLY these job cards (collection "dispatch"), never the order itself, so they cannot see a customer's
+ * name, phone or exact address before they take the order.
+ */
 export function subscribeAvailableDeliveries(onData: (docs: any[]) => void): Unsub {
   try {
-    const q = query(collection(db, ORDERS_COLLECTION), where('deliveryStatus', '==', 'REQUESTED'));
+    const q = query(collection(db, DISPATCH_COLLECTION), where('open', '==', true));
     return onSnapshot(
       q,
       snap => onData(snap.docs.map(d => ({ ...d.data(), id: d.id }))),
@@ -120,6 +125,52 @@ export function subscribeOrderDoc(orderId: string, onData: (d: any | null) => vo
 // ---------------------------------------------------------------------------
 // Writes
 // ---------------------------------------------------------------------------
+export const DISPATCH_COLLECTION = 'dispatch';
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/**
+ * The rider-facing "job card" of an order (collection "dispatch"). It has the restaurant, the pickup pin, the items,
+ * the money, the distance, the customer's AREA and a drop-off pin rounded to ~100 m. It has NO customer name, phone
+ * or exact address: those stay in the order and only the rider who took the order can read them.
+ */
+function buildDispatchDoc(orderId: string, o: any, requestedAt: number): Record<string, any> {
+  const full = docToRiderDelivery({ ...o, id: orderId });
+  const img = typeof o.restaurantImage === 'string' && o.restaurantImage.length <= 2000 ? o.restaurantImage : '';
+  const job: Record<string, any> = {
+    id: orderId,
+    open: true,
+    requestedAt,
+    updatedAt: Date.now(),
+    restaurantId: String(o.restaurantId || ''),
+    restaurantName: String(o.restaurantName || 'Restaurant').slice(0, 150),
+    restaurantAddress: String(o.restaurantAddress || '').slice(0, 300),
+    restaurantArea: String(o.restaurantArea || '').slice(0, 100),
+    restaurantPhone: String(o.restaurantPhone || '').slice(0, 50),
+    restaurantImage: img,
+    cityId: String(o.cityId || '').slice(0, 100),
+    area: String(o.area || o.deliveryAddress?.area || '').slice(0, 100),
+    items: (o.items || []).slice(0, 50).map((it: any) => ({
+      name: String(it.item?.name || it.name || 'Item').slice(0, 150),
+      quantity: Number(it.quantity) || 1,
+      price: Number(it.item?.price ?? it.price) || 0,
+    })),
+    subtotal: Number(o.subtotal) || 0,
+    total: Number(o.total) || 0,
+    paymentMethod: o.paymentMethod === 'cod' ? 'cod' : 'online',
+    distanceKm: full.distanceKm,
+    riderPay: full.earning.total,
+  };
+  if (typeof o.restaurantLat === 'number' && typeof o.restaurantLng === 'number') {
+    job.restaurantLat = o.restaurantLat;
+    job.restaurantLng = o.restaurantLng;
+  }
+  if (typeof o.customerLat === 'number' && typeof o.customerLng === 'number') {
+    job.customerLat = round3(o.customerLat);
+    job.customerLng = round3(o.customerLng);
+  }
+  return job;
+}
+
 const nowTime = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 export async function pushRestaurantStatus(
@@ -132,12 +183,21 @@ export async function pushRestaurantStatus(
     updatedAt: Date.now(),
     ...extra,
   };
+  let dispatchJob: Record<string, any> | null = null;
   if (restaurantStatus === 'accepted') {
     // Riders get the call now - but never pull back an order a rider already took.
     const snap = await getDoc(doc(db, ORDERS_COLLECTION, orderId));
-    const current = snap.exists() ? (snap.data() as any).deliveryStatus : undefined;
+    const orderData: any = snap.exists() ? snap.data() : {};
+    const current = orderData.deliveryStatus;
     if (!current || current === 'NONE' || current === 'REQUESTED') {
       payload.deliveryStatus = 'REQUESTED';
+      // When did the order start waiting for a rider? (the call to riders widens the longer it waits: see dispatch.ts)
+      const had = orderData.requestedAt;
+      if (current !== 'REQUESTED' || typeof had !== 'number') payload.requestedAt = Date.now();
+      // The job card riders see (no customer name / phone / exact address).
+      if (snap.exists()) {
+        dispatchJob = buildDispatchDoc(orderId, { ...orderData, ...extra }, payload.requestedAt ?? had);
+      }
     }
     payload.timeline = { confirmed: nowTime() };
   }
@@ -157,34 +217,48 @@ export async function pushRestaurantStatus(
     payload.deliveryStatus = 'NONE';
     payload.timeline = { cancelled: nowTime() };
   }
+  if (dispatchJob) {
+    // Order update + job card in ONE atomic write.
+    const batch = writeBatch(db);
+    batch.set(doc(db, ORDERS_COLLECTION, orderId), payload, { merge: true });
+    batch.set(doc(db, DISPATCH_COLLECTION, orderId), dispatchJob);
+    await batch.commit();
+    return;
+  }
   await setDoc(doc(db, ORDERS_COLLECTION, orderId), payload, { merge: true });
+  if (restaurantStatus === 'cancelled') {
+    // Take the job card off the riders' board (it may not exist: that is fine).
+    updateDoc(doc(db, DISPATCH_COLLECTION, orderId), { open: false, updatedAt: Date.now() }).catch(() => {});
+  }
 }
 
 /**
- * First rider wins. Uses a transaction so two riders can't take the same order.
- * Resolves true if this rider got it, false if someone else was faster.
+ * First rider wins. The order and its job card are changed in ONE atomic write; the security rules only accept it
+ * while the order is still waiting for a rider (deliveryStatus == REQUESTED), so two riders can't take the same order.
+ * Resolves true if this rider got it, false if someone else was faster (or the order is gone).
  */
 export async function claimDelivery(orderId: string, rider: Record<string, any>): Promise<boolean> {
-  const ref = doc(db, ORDERS_COLLECTION, orderId);
-  return runTransaction(db, async tx => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) return false;
-    const data: any = snap.data();
-    if (data.deliveryStatus !== 'REQUESTED') return false;
-    tx.set(
-      ref,
-      {
-        deliveryStatus: 'ACCEPTED',
-        status: 'ASSIGNED',
-        rider,
-        riderId: rider.id || '',
-        timeline: { assigned: nowTime() },
-        updatedAt: Date.now(),
-      },
-      { merge: true }
-    );
+  const batch = writeBatch(db);
+  batch.set(
+    doc(db, ORDERS_COLLECTION, orderId),
+    {
+      deliveryStatus: 'ACCEPTED',
+      status: 'ASSIGNED',
+      rider,
+      riderId: rider.id || '',
+      timeline: { assigned: nowTime() },
+      updatedAt: Date.now(),
+    },
+    { merge: true }
+  );
+  batch.set(doc(db, DISPATCH_COLLECTION, orderId), { open: false, updatedAt: Date.now() }, { merge: true });
+  try {
+    await batch.commit();
     return true;
-  });
+  } catch (err: any) {
+    if (err?.code === 'permission-denied' || err?.code === 'failed-precondition' || err?.code === 'not-found') return false;
+    throw err;
+  }
 }
 
 /** Rider's live GPS position, written to the order doc so the customer's tracking map can follow it. */
@@ -218,17 +292,29 @@ export async function pushDeliveryStatus(orderId: string, deliveryStatus: string
 
 /** Rider released the order (e.g. cancelled): put it back in the pool. */
 export async function releaseDelivery(orderId: string): Promise<void> {
-  await setDoc(
-    doc(db, ORDERS_COLLECTION, orderId),
-    {
-      deliveryStatus: 'REQUESTED',
-      status: 'PENDING',
-      rider: null,
-      riderId: '',
-      updatedAt: Date.now(),
-    },
-    { merge: true }
-  );
+  const orderPatch = {
+    deliveryStatus: 'REQUESTED',
+    status: 'PENDING',
+    rider: null,
+    riderId: '',
+    updatedAt: Date.now(),
+    // An order that was already taken once is urgent: start it at the second (wider) step of the dispatch range.
+    requestedAt: Date.now() - 2 * 60 * 1000,
+  };
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, ORDERS_COLLECTION, orderId), orderPatch, { merge: true });
+    batch.update(doc(db, DISPATCH_COLLECTION, orderId), {
+      open: true,
+      requestedAt: orderPatch.requestedAt,
+      updatedAt: orderPatch.updatedAt,
+    });
+    await batch.commit();
+  } catch (err) {
+    // No job card (an order taken before job cards existed): at least free the order itself.
+    console.warn('Could not reopen the job card, releasing the order only:', err);
+    await setDoc(doc(db, ORDERS_COLLECTION, orderId), orderPatch, { merge: true });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -263,6 +349,51 @@ export function docToRestaurantOrder(d: any): RestaurantOrder {
     estimatedDeliveryTime: '25-35 min',
     cancelReason: d.cancelReason,
   };
+}
+
+/** A dispatch job card (see buildDispatchDoc) -> what the rider sees in the request list. No customer personal data. */
+export function docToDispatchRequest(d: any): RiderDelivery {
+  const custArea = d.area || 'Dhaka';
+  const restArea = d.restaurantArea || custArea;
+  const pickupPt =
+    typeof d.restaurantLat === 'number' && typeof d.restaurantLng === 'number'
+      ? { lat: d.restaurantLat, lng: d.restaurantLng }
+      : coordsForArea(restArea, d.restaurantId || '');
+  const dropPt =
+    typeof d.customerLat === 'number' && typeof d.customerLng === 'number'
+      ? { lat: d.customerLat, lng: d.customerLng }
+      : coordsForArea(custArea, d.id || '');
+  const km =
+    typeof d.distanceKm === 'number'
+      ? d.distanceKm
+      : Math.max(0.5, Math.round(haversineKm(pickupPt, dropPt) * 10) / 10);
+  const pay = typeof d.riderPay === 'number' ? d.riderPay : riderPayForDistance(km);
+
+  return {
+    id: d.id,
+    orderId: d.id,
+    restaurant: {
+      id: d.restaurantId || '',
+      name: d.restaurantName || 'Restaurant',
+      address: d.restaurantAddress || restArea,
+      area: restArea,
+      phone: d.restaurantPhone || '',
+      image: d.restaurantImage || '',
+    },
+    // The customer's name, phone and exact address are filled in only after this rider takes the order.
+    customer: { name: '', phone: '', address: '', area: custArea, instructions: '' },
+    items: (d.items || []).map((it: any) => ({ name: it.name || 'Item', quantity: it.quantity || 1, price: it.price ?? 0 })),
+    subtotal: d.subtotal || 0,
+    total: d.total || 0,
+    paymentMethod: d.paymentMethod === 'cod' ? 'cod' : 'online',
+    pickup: { ...pickupPt, name: d.restaurantName || 'Restaurant', address: d.restaurantAddress || restArea },
+    dropoff: { ...dropPt, name: 'Customer', address: custArea },
+    distanceKm: km,
+    estimatedTimeMinutes: Math.round(8 + km * 4),
+    earning: { base: pay, distance: 0, bonus: 0, total: pay },
+    status: 'REQUESTED',
+    createdAt: 'Just now',
+  } as RiderDelivery;
 }
 
 export function docToRiderDelivery(d: any): RiderDelivery {

@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import { pushRiderLocation } from '../../services/orderSync';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useRider } from '../../context/RiderContext';
 import { RiderLayout } from '../../components/rider/RiderLayout';
@@ -7,7 +6,6 @@ import { DeliveryMap } from '../../components/rider/DeliveryMap';
 import { Button } from '../../components/common/Button';
 import { OrderChatPanel } from '../../components/chat/OrderChatPanel';
 import { useOrderChat } from '../../services/orderChat';
-import { startRiderGps } from '../../services/riderGps';
 import {
   Bike,
   Store,
@@ -34,6 +32,8 @@ export const RiderActiveDeliveryPage: React.FC = () => {
     availableRequests,
     acceptDelivery,
     profile,
+    riderPos: myPos,
+    gpsState,
   } = useRider();
 
   const navigate = useNavigate();
@@ -54,53 +54,33 @@ export const RiderActiveDeliveryPage: React.FC = () => {
   const [cancelReason, setCancelReason] = useState('Vehicle breakdown or flat tire');
   const [completedEarning, setCompletedEarning] = useState<number | null>(null);
 
-  // Share the rider's live GPS with the customer while a delivery is active
+  // The rider's live GPS (shared with the customer during the trip) now runs in RiderContext,
+  // so it keeps working even when the rider opens another screen.
   const liveOrderId = activeDelivery?.orderId;
 
   // Chat with the customer for this delivery
   const [chatOpen, setChatOpen] = useState(false);
   const chat = useOrderChat(liveOrderId, 'rider', !!liveOrderId, chatOpen);
-  const [gpsState, setGpsState] = useState<'idle' | 'sharing' | 'denied' | 'unsupported'>('idle');
-  const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
-  useEffect(() => {
-    if (!liveOrderId) return;
-    let lastSent = 0;
-    let lastShown = 0;
-    const stop = startRiderGps(
-      fix => {
-        const now = Date.now();
-        if (now - lastShown > 1500) {
-          lastShown = now;
-          setMyPos({ lat: fix.lat, lng: fix.lng });
-        }
-        if (now - lastSent < 6000) return; // at most one write every 6s
-        lastSent = now;
-        pushRiderLocation(liveOrderId, fix.lat, fix.lng).catch(() => {});
-      },
-      setGpsState
-    );
-    return stop;
-  }, [liveOrderId]);
 
   const celebrationModal = (
     <>
       {completedEarning !== null && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center space-y-4 animate-in fade-in zoom-in duration-200">
-            <div className="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto animate-bounce">
+          <div className="bg-white border border-neutral-200/80 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center space-y-4 animate-in fade-in zoom-in duration-200 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
+            <div className="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-600 flex items-center justify-center mx-auto animate-bounce">
               <CheckCircle2 className="w-10 h-10" />
             </div>
             <div>
-              <p className="text-xs uppercase font-bold text-emerald-400">Trip Completed!</p>
-              <h3 className="text-2xl font-black text-white mt-1">Great Job! 🎉</h3>
-              <p className="text-xs text-neutral-400 mt-1">
+              <p className="text-xs uppercase font-bold text-emerald-600">Trip Completed!</p>
+              <h3 className="text-2xl font-black text-neutral-900 mt-1">Great Job! 🎉</h3>
+              <p className="text-xs text-neutral-500 mt-1">
                 Your delivery has been confirmed and earnings credited to your wallet balance.
               </p>
             </div>
 
-            <div className="p-4 bg-neutral-950 rounded-2xl border border-neutral-800">
-              <p className="text-[10px] text-neutral-400 uppercase font-bold">Earnings Credited</p>
-              <p className="text-3xl font-black text-emerald-400 mt-0.5">
+            <div className="p-4 bg-neutral-50 rounded-2xl border border-neutral-200/80">
+              <p className="text-[10px] text-neutral-500 uppercase font-bold">Earnings Credited</p>
+              <p className="text-3xl font-black text-emerald-600 mt-0.5">
                 +৳{completedEarning}
               </p>
             </div>
@@ -127,15 +107,15 @@ export const RiderActiveDeliveryPage: React.FC = () => {
   if (!activeDelivery) {
     return (
       <RiderLayout>
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-8 sm:p-12 text-center space-y-5 max-w-2xl mx-auto my-6">
-          <div className="w-16 h-16 rounded-full bg-neutral-800 text-neutral-500 flex items-center justify-center mx-auto">
-            <Navigation className="w-8 h-8 text-neutral-400" />
+        <div className="bg-white border border-neutral-200/80 rounded-3xl p-8 sm:p-12 text-center space-y-5 max-w-2xl mx-auto my-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
+          <div className="w-16 h-16 rounded-full bg-neutral-100 text-neutral-500 flex items-center justify-center mx-auto">
+            <Navigation className="w-8 h-8 text-neutral-500" />
           </div>
           <div className="space-y-2">
-            <h2 className="text-xl sm:text-2xl font-black text-white">
+            <h2 className="text-xl sm:text-2xl font-black text-neutral-900">
               No Active Delivery in Progress
             </h2>
-            <p className="text-xs sm:text-sm text-neutral-400 max-w-md mx-auto">
+            <p className="text-xs sm:text-sm text-neutral-500 max-w-md mx-auto">
               You do not have an ongoing trip right now. Check available requests or simulate a live delivery dispatch.
             </p>
           </div>
@@ -241,7 +221,7 @@ export const RiderActiveDeliveryPage: React.FC = () => {
         </div>
 
         {/* 4-STAGE INTERACTIVE STEP PROGRESS BAR */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 sm:p-6 space-y-4">
+        <div className="bg-white border border-neutral-200/80 rounded-3xl p-4 sm:p-6 space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
             {steps.map((st, i) => {
               const isPast = i < stepIndex;
@@ -253,17 +233,17 @@ export const RiderActiveDeliveryPage: React.FC = () => {
                     isCurrent
                       ? 'bg-[#FF3B14]/15 border-[#FF3B14] shadow-md shadow-[#FF3B14]/20'
                       : isPast
-                      ? 'bg-neutral-950 border-emerald-500/40 opacity-80'
-                      : 'bg-neutral-950 border-neutral-800 opacity-40'
+                      ? 'bg-neutral-50 border-emerald-500/40 opacity-80'
+                      : 'bg-neutral-50 border-neutral-200/80 opacity-40'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-neutral-400">Step {i + 1}</span>
-                    {isPast && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />}
+                    <span className="text-[11px] font-bold text-neutral-500">Step {i + 1}</span>
+                    {isPast && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
                     {isCurrent && <span className="w-2 h-2 rounded-full bg-[#FF3B14] animate-ping" />}
                   </div>
-                  <h4 className="text-xs font-bold text-white mt-1">{st.label}</h4>
-                  <p className="text-[10px] text-neutral-400 mt-0.5">{st.sub}</p>
+                  <h4 className="text-xs font-bold text-neutral-900 mt-1">{st.label}</h4>
+                  <p className="text-[10px] text-neutral-500 mt-0.5">{st.sub}</p>
                 </div>
               );
             })}
@@ -299,7 +279,7 @@ export const RiderActiveDeliveryPage: React.FC = () => {
               )}
               {stepIndex === 3 && (
                 <>
-                  <CheckCircle2 className="w-5 h-5 text-emerald-300" />
+                  <CheckCircle2 className="w-5 h-5 text-emerald-700" />
                   <span>
                     COMPLETE DELIVERY{' '}
                     {activeDelivery.paymentMethod === 'cod' && `& COLLECT ৳${activeDelivery.total}`}
@@ -333,9 +313,9 @@ export const RiderActiveDeliveryPage: React.FC = () => {
             {activeDelivery.paymentMethod === 'cod' ? (
               <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-3xl text-amber-200 text-xs flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <DollarSign className="w-5 h-5 text-amber-400 shrink-0" />
+                  <DollarSign className="w-5 h-5 text-amber-600 shrink-0" />
                   <div>
-                    <p className="font-bold text-white text-sm">
+                    <p className="font-bold text-neutral-900 text-sm">
                       Cash Collection Required: ৳{activeDelivery.total}
                     </p>
                     <p className="text-[11px] text-amber-300/80">
@@ -343,31 +323,31 @@ export const RiderActiveDeliveryPage: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <span className="px-2 py-1 bg-amber-500/20 text-amber-300 rounded-lg font-black text-xs shrink-0">
+                <span className="px-2 py-1 bg-amber-500/20 text-amber-700 rounded-lg font-black text-xs shrink-0">
                   COD
                 </span>
               </div>
             ) : (
               <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-3xl text-emerald-200 text-xs flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                   <div>
-                    <p className="font-bold text-white text-sm">Prepaid Online Order</p>
+                    <p className="font-bold text-neutral-900 text-sm">Prepaid Online Order</p>
                     <p className="text-[11px] text-emerald-300/80">
                       No cash collection needed. Handover package directly.
                     </p>
                   </div>
                 </div>
-                <span className="px-2 py-1 bg-emerald-500/20 text-emerald-300 rounded-lg font-black text-xs shrink-0">
+                <span className="px-2 py-1 bg-emerald-500/20 text-emerald-700 rounded-lg font-black text-xs shrink-0">
                   PAID
                 </span>
               </div>
             )}
 
             {/* Restaurant Details */}
-            <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 sm:p-6 space-y-3">
+            <div className="bg-white border border-neutral-200/80 rounded-3xl p-5 sm:p-6 space-y-3 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-orange-400 flex items-center gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-orange-600 flex items-center gap-1.5">
                   <Store className="w-4 h-4" />
                   <span>Restaurant (Pickup)</span>
                 </span>
@@ -381,20 +361,20 @@ export const RiderActiveDeliveryPage: React.FC = () => {
                       type: 'restaurant',
                     })
                   }
-                  className="px-3 py-1 bg-neutral-800 hover:bg-neutral-750 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-3 py-1 bg-[#111418] hover:bg-neutral-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <Phone className="w-3.5 h-3.5 text-orange-400" />
+                  <Phone className="w-3.5 h-3.5 text-orange-600" />
                   <span>Call Kitchen</span>
                 </button>
               </div>
-              <h3 className="text-base font-bold text-white">{activeDelivery.restaurant.name}</h3>
-              <p className="text-xs text-neutral-400">{activeDelivery.restaurant.address}</p>
+              <h3 className="text-base font-bold text-neutral-900">{activeDelivery.restaurant.name}</h3>
+              <p className="text-xs text-neutral-500">{activeDelivery.restaurant.address}</p>
             </div>
 
             {/* Customer Details */}
-            <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 sm:p-6 space-y-3">
+            <div className="bg-white border border-neutral-200/80 rounded-3xl p-5 sm:p-6 space-y-3 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 flex items-center gap-1.5">
                   <MapPin className="w-4 h-4" />
                   <span>Customer (Dropoff)</span>
                 </span>
@@ -408,14 +388,14 @@ export const RiderActiveDeliveryPage: React.FC = () => {
                       type: 'customer',
                     })
                   }
-                  className="px-3 py-1 bg-neutral-800 hover:bg-neutral-750 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-3 py-1 bg-[#111418] hover:bg-neutral-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <Phone className="w-3.5 h-3.5 text-emerald-400" />
+                  <Phone className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Call Customer</span>
                 </button>
               </div>
-              <h3 className="text-base font-bold text-white">{activeDelivery.customer.name}</h3>
-              <p className="text-xs text-neutral-400">{activeDelivery.customer.address}</p>
+              <h3 className="text-base font-bold text-neutral-900">{activeDelivery.customer.name}</h3>
+              <p className="text-xs text-neutral-500">{activeDelivery.customer.address}</p>
               <button
                 type="button"
                 onClick={() => setChatOpen(true)}
@@ -430,8 +410,8 @@ export const RiderActiveDeliveryPage: React.FC = () => {
                 )}
               </button>
               {activeDelivery.customer.instructions && (
-                <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-2xl text-xs text-neutral-300">
-                  <span className="font-bold text-orange-400 block mb-0.5">
+                <div className="p-3 bg-neutral-50 border border-neutral-200/80 rounded-2xl text-xs text-neutral-600">
+                  <span className="font-bold text-orange-600 block mb-0.5">
                     Delivery Instructions:
                   </span>
                   <span>{activeDelivery.customer.instructions}</span>
@@ -442,19 +422,19 @@ export const RiderActiveDeliveryPage: React.FC = () => {
 
           {/* Right Column: Order Items & Payout */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 sm:p-6 space-y-4">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-white">
+            <div className="bg-white border border-neutral-200/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
                 Trip Earnings & Items
               </h3>
 
-              <div className="p-4 bg-neutral-950 rounded-2xl border border-neutral-800 flex items-center justify-between">
+              <div className="p-4 bg-neutral-50 rounded-2xl border border-neutral-200/80 flex items-center justify-between">
                 <div>
-                  <p className="text-[10px] text-neutral-400 uppercase font-bold">You will earn</p>
-                  <p className="text-2xl font-black text-emerald-400">
+                  <p className="text-[10px] text-neutral-500 uppercase font-bold">You will earn</p>
+                  <p className="text-2xl font-black text-emerald-600">
                     ৳{activeDelivery.earning.total}
                   </p>
                 </div>
-                <div className="text-right text-[11px] text-neutral-400">
+                <div className="text-right text-[11px] text-neutral-500">
                   <p>Base: ৳{activeDelivery.earning.base}</p>
                   <p>Distance: ৳{activeDelivery.earning.distance}</p>
                   <p>Bonus: ৳{activeDelivery.earning.bonus}</p>
@@ -463,15 +443,15 @@ export const RiderActiveDeliveryPage: React.FC = () => {
 
               {/* Items in package */}
               <div>
-                <p className="text-xs font-bold text-neutral-400 mb-2">Package Items:</p>
-                <div className="divide-y divide-neutral-800 text-xs">
+                <p className="text-xs font-bold text-neutral-500 mb-2">Package Items:</p>
+                <div className="divide-y divide-neutral-200 text-xs">
                   {activeDelivery.items.map((it, idx) => (
                     <div key={idx} className="py-2 flex items-center justify-between">
-                      <span className="text-white">
-                        <strong className="text-orange-400 mr-2">{it.quantity}x</strong>
+                      <span className="text-neutral-900">
+                        <strong className="text-orange-600 mr-2">{it.quantity}x</strong>
                         {it.name}
                       </span>
-                      <span className="text-neutral-400">৳{it.price * it.quantity}</span>
+                      <span className="text-neutral-500">৳{it.price * it.quantity}</span>
                     </div>
                   ))}
                 </div>
@@ -498,16 +478,16 @@ export const RiderActiveDeliveryPage: React.FC = () => {
       {/* CALL MODAL */}
       {callModal.open && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 max-w-sm w-full text-center space-y-4">
-            <div className="w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto animate-pulse">
+          <div className="bg-white border border-neutral-200/80 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
+            <div className="w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-600 flex items-center justify-center mx-auto animate-pulse">
               <Phone className="w-7 h-7" />
             </div>
             <div>
               <p className="text-xs uppercase font-bold text-neutral-500">Call</p>
-              <h4 className="text-lg font-bold text-white mt-1">{callModal.name}</h4>
-              <p className="text-sm font-mono text-emerald-400 mt-0.5">{callModal.phone}</p>
+              <h4 className="text-lg font-bold text-neutral-900 mt-1">{callModal.name}</h4>
+              <p className="text-sm font-mono text-emerald-600 mt-0.5">{callModal.phone}</p>
             </div>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-neutral-500">
               Customer phone masking is active to protect client privacy in Bangladesh.
             </p>
             {callModal.phone && (
@@ -519,10 +499,10 @@ export const RiderActiveDeliveryPage: React.FC = () => {
               </a>
             )}
             <Button
-              variant="outline"
+              variant="dark"
               size="md"
               onClick={() => setCallModal({ ...callModal, open: false })}
-              className="w-full justify-center bg-neutral-800 text-white border-neutral-700 hover:bg-neutral-750"
+              className="w-full justify-center"
             >
               Close
             </Button>
@@ -533,22 +513,22 @@ export const RiderActiveDeliveryPage: React.FC = () => {
       {/* CANCEL TRIP REASON MODAL */}
       {cancelModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 max-w-md w-full space-y-4">
+          <div className="bg-white border border-neutral-200/80 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
+              <div className="flex items-center gap-2 text-rose-600 font-bold text-sm">
                 <AlertTriangle className="w-4 h-4" />
                 <span>Cancel Active Delivery</span>
               </div>
               <button
                 type="button"
                 onClick={() => setCancelModalOpen(false)}
-                className="text-neutral-500 hover:text-white"
+                className="text-neutral-500 hover:text-neutral-900"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-neutral-500">
               Please select a verified reason for cancellation. Frequent cancellations may affect your dispatch acceptance score.
             </p>
 
@@ -564,8 +544,8 @@ export const RiderActiveDeliveryPage: React.FC = () => {
                   key={reason}
                   className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer ${
                     cancelReason === reason
-                      ? 'border-rose-500/50 bg-rose-500/10 text-white'
-                      : 'border-neutral-800 bg-neutral-950 text-neutral-300'
+                      ? 'border-rose-500/50 bg-rose-500/10 text-neutral-900'
+                      : 'border-neutral-200/80 bg-neutral-50 text-neutral-600'
                   }`}
                 >
                   <input
@@ -584,7 +564,7 @@ export const RiderActiveDeliveryPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setCancelModalOpen(false)}
-                className="px-4 py-2 text-xs font-bold text-neutral-400 hover:text-white"
+                className="px-4 py-2 text-xs font-bold text-neutral-500 hover:text-neutral-900"
               >
                 Dismiss
               </button>

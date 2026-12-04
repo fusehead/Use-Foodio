@@ -208,6 +208,15 @@ export interface RiderApplication {
   };
   status: 'Pending' | 'Under Review' | 'Approved' | 'Rejected';
   rejectionReason?: string;
+  // Extra details the rider gave on the application form (saved in Firestore: riderApplications)
+  area?: string;
+  address?: string;
+  dateOfBirth?: string;
+  emergencyName?: string;
+  emergencyRelationship?: string;
+  emergencyPhone?: string;
+  availability?: string;
+  source?: string;
 }
 
 export interface AdminCustomer {
