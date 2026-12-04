@@ -149,6 +149,44 @@ jobs:
             fi
           fi
 
+      - name: Customer app - build signed release AAB for Google Play
+        if: matrix.app == 'customer'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "Release secrets missing - skipping the Play Store AAB"
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/foodio-upload.jks"
+          echo "=== SHA-1 of the UPLOAD key (add in Firebase -> Project settings -> com.mabc.foodio -> Add fingerprint) ==="
+          keytool -list -v -keystore "$RUNNER_TEMP/foodio-upload.jks" -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" 2>&1 | grep -E "SHA1|SHA256" || echo "could not read upload keystore"
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("RELEASE_KEYSTORE"))
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          GRADLE
+          cd android
+          chmod +x gradlew
+          RELEASE_KEYSTORE="$RUNNER_TEMP/foodio-upload.jks" ./gradlew bundleRelease
+          ls -la app/build/outputs/bundle/release/
+
       - name: Google sign-in check (compare with Firebase)
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
@@ -169,3 +207,11 @@ jobs:
         with:
           name: foodio-${{ matrix.app }}-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Play Store AAB (customer)
+        if: matrix.app == 'customer'
+        uses: actions/upload-artifact@v4
+        with:
+          name: foodio-customer-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: warn
