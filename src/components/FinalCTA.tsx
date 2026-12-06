@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button } from './common/Button';
-import { ArrowRight, Smartphone, Sparkles } from 'lucide-react';
+import { ArrowRight, Smartphone } from 'lucide-react';
 
 interface FinalCTAProps {
   onOrderNow: () => void;
@@ -23,11 +23,6 @@ export const FinalCTA: React.FC<FinalCTAProps> = ({ onOrderNow, onDownloadApp })
           />
 
           <div className="relative z-10 max-w-2xl mx-auto text-center space-y-6">
-            <div className="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur-xs px-3.5 py-1 rounded-full text-xs font-semibold text-white">
-              <Sparkles className="w-3.5 h-3.5 text-amber-200" />
-              <span>Bangladesh's Own Food Delivery Platform</span>
-            </div>
-
             <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight leading-tight">
               Hungry? Let's Get You Something Good.
             </h2>

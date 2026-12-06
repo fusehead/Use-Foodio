@@ -429,7 +429,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({ isOpen, 
                     image === p.url ? 'border-[#FF3B14] ring-2 ring-[#FF3B14]/30' : 'border-neutral-800 opacity-60 hover:opacity-100'
                   }`}
                 >
-                  <img src={p.url} alt={p.label} className="w-full h-16 object-cover" />
+                  <img loading="lazy" decoding="async" src={p.url} alt={p.label} className="w-full h-16 object-cover" />
                   <div className="p-1.5 bg-neutral-950/90 text-[10px] font-bold text-white truncate text-center">
                     {p.label}
                   </div>
@@ -535,7 +535,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({ isOpen, 
                       key={dish.id}
                       className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl flex items-center justify-between gap-3 text-xs"
                     >
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={dish.image}
                         alt={dish.name}
                         className="w-12 h-12 rounded-lg object-cover shrink-0 border border-neutral-800"
@@ -589,7 +589,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({ isOpen, 
                 <div className="flex flex-col sm:flex-row items-center gap-3 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
                   {/* Current image preview */}
                   <div className="relative w-20 h-20 rounded-xl overflow-hidden shrink-0 border border-neutral-700 bg-neutral-900">
-                    <img src={dishImage} alt="Dish preview" className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={dishImage} alt="Dish preview" className="w-full h-full object-cover" />
                     <span className="absolute bottom-0 inset-x-0 bg-black/80 text-[8px] text-center text-white py-0.5 font-bold">
                       Preview
                     </span>
@@ -662,7 +662,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({ isOpen, 
                             : 'border-neutral-800 opacity-60 hover:opacity-100'
                         }`}
                       >
-                        <img src={item.url} alt={item.name} className="w-full h-12 object-cover" />
+                        <img loading="lazy" decoding="async" src={item.url} alt={item.name} className="w-full h-12 object-cover" />
                         <div className="p-1 bg-neutral-950 text-[9px] text-white truncate text-center font-bold">
                           {item.name}
                         </div>

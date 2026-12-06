@@ -22,7 +22,7 @@ export const FoodioLogo: React.FC<FoodioLogoProps> = ({
     const heights = { sm: 32, md: 42, lg: 53, xl: 68 } as const;
     return (
       <div className={`inline-flex flex-col items-start select-none ${className}`}>
-        <img
+        <img loading="lazy" decoding="async"
           src={customLogo}
           alt="Foodio"
           style={{ height: heights[size], maxWidth: heights[size] * 4.5, width: 'auto' }}
@@ -39,7 +39,7 @@ export const FoodioLogo: React.FC<FoodioLogoProps> = ({
     const file = `/brand/foodio-logo${showTagline ? '-tagline' : ''}${variant === 'dark' ? '-dark' : ''}.png`;
     return (
       <div className={`inline-flex flex-col items-start select-none ${className}`}>
-        <img src={file} alt="Foodio - Your Food, Your Way." style={{ height: h, width: 'auto' }} className="object-contain object-left" draggable={false} />
+        <img loading="lazy" decoding="async" src={file} alt="Foodio - Your Food, Your Way." style={{ height: h, width: 'auto' }} className="object-contain object-left" draggable={false} />
       </div>
     );
   }

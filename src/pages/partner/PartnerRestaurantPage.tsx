@@ -34,7 +34,7 @@ export const PartnerRestaurantPage: React.FC = () => {
         {/* Header & Edit Button */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
               Restaurant Profile
             </h1>
             <p className="text-xs sm:text-sm text-neutral-500 mt-1">
@@ -62,9 +62,9 @@ export const PartnerRestaurantPage: React.FC = () => {
         </div>
 
         {/* Cover Photo Banner & Identity */}
-        <div className="bg-white rounded-3xl border border-neutral-200/90 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] overflow-hidden">
           <div className="relative h-48 sm:h-64 w-full bg-neutral-900">
-            <img
+            <img loading="lazy" decoding="async"
               src={restaurant.coverImage}
               alt=""
               className="w-full h-full object-cover opacity-85"
@@ -91,7 +91,7 @@ export const PartnerRestaurantPage: React.FC = () => {
             {/* Logo overlapping banner */}
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-16 sm:-mt-20 mb-6">
               <div className="flex items-end gap-4">
-                <img
+                <img loading="lazy" decoding="async"
                   src={restaurant.logo}
                   alt=""
                   className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-white shadow-xl bg-white"
@@ -132,7 +132,7 @@ export const PartnerRestaurantPage: React.FC = () => {
         </div>
 
         {/* Section 31: Prominent Open/Closed Status Control Card */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs space-y-4">
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
             <div>
               <h3 className="font-extrabold text-base text-neutral-900">
@@ -204,7 +204,7 @@ export const PartnerRestaurantPage: React.FC = () => {
         {/* Operating Details Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Location & Contact */}
-          <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-3 text-xs">
+          <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-3 text-xs">
             <h3 className="font-extrabold text-sm text-neutral-900 border-b border-neutral-100 pb-2">
               Location & Contact
             </h3>
@@ -228,7 +228,7 @@ export const PartnerRestaurantPage: React.FC = () => {
           </div>
 
           {/* Quick Operations Summary */}
-          <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-3 text-xs">
+          <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-3 text-xs">
             <h3 className="font-extrabold text-sm text-neutral-900 border-b border-neutral-100 pb-2">
               Operations & License
             </h3>

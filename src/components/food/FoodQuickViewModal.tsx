@@ -62,7 +62,7 @@ export const FoodQuickViewModal: React.FC<FoodQuickViewModalProps> = ({
       <div className="space-y-5">
         {/* Large Image */}
         <div className="relative h-56 sm:h-64 rounded-2xl overflow-hidden bg-neutral-100">
-          <img
+          <img loading="lazy" decoding="async"
             src={item.image}
             alt={item.name}
             className="w-full h-full object-cover"

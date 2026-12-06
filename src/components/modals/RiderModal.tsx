@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
+import { isValidNidNumber } from '../../services/riderIdentity';
 import { Link } from 'react-router-dom';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { FoodioAPI } from '../../services/api';
-import { CheckCircle2, Bike, User, Phone, MapPin, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Bike, User, Phone, MapPin, ShieldCheck, Mail } from 'lucide-react';
 import { RiderApplication } from '../../types';
 import { DistrictOptions } from '../common/DistrictOptions';
 
@@ -16,6 +17,7 @@ export const RiderModal: React.FC<RiderModalProps> = ({ isOpen, onClose }) => {
   const [formData, setFormData] = useState<RiderApplication>({
     fullName: '',
     phone: '',
+    email: '',
     nidOrBirthCert: '',
     area: '',
     vehicleType: 'motorcycle',
@@ -35,6 +37,15 @@ export const RiderModal: React.FC<RiderModalProps> = ({ isOpen, onClose }) => {
       setSubmitError('Please select the area where you want to deliver.');
       return;
     }
+    if (!isValidNidNumber(formData.nidOrBirthCert)) {
+      setSubmitError('Please enter a valid NID / smart card / birth certificate number (10, 13 or 17 digits).');
+      return;
+    }
+    const email = (formData.email || '').trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setSubmitError('Please enter a valid email address. Your login details are sent there after approval.');
+      return;
+    }
 
     setLoading(true);
     setSubmitError('');
@@ -47,7 +58,12 @@ export const RiderModal: React.FC<RiderModalProps> = ({ isOpen, onClose }) => {
       }
     } catch (err) {
       console.warn('Could not send the rider application:', err);
-      setSubmitError('Could not send your application. Please check your internet and try again.');
+      const e = err as any;
+      setSubmitError(
+        e?.code === 'duplicate-applicant'
+          ? e.message
+          : 'Could not send your application. Please check your internet and try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -58,6 +74,7 @@ export const RiderModal: React.FC<RiderModalProps> = ({ isOpen, onClose }) => {
     setFormData({
       fullName: '',
       phone: '',
+      email: '',
       nidOrBirthCert: '',
       area: '',
       vehicleType: 'motorcycle',
@@ -145,16 +162,35 @@ export const RiderModal: React.FC<RiderModalProps> = ({ isOpen, onClose }) => {
             </div>
           </div>
 
+          <div>
+            <label className="block text-xs font-semibold text-neutral-700 mb-1">
+              Email * (we send your rider ID and one-time password here after approval)
+            </label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-neutral-400 absolute left-3 top-3" />
+              <input
+                type="email"
+                required
+                placeholder="you@example.com"
+                value={formData.email || ''}
+                onChange={e => setFormData({ ...formData, email: e.target.value })}
+                className="w-full pl-9 pr-3 py-2 text-sm border border-neutral-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF3B14] focus:border-transparent"
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                NID / Smart Card / Birth Certificate Number
+                NID / Smart Card / Birth Certificate Number *
               </label>
               <div className="relative">
                 <ShieldCheck className="w-4 h-4 text-neutral-400 absolute left-3 top-3" />
                 <input
                   type="text"
-                  placeholder="National ID or Reg No."
+                  required
+                  inputMode="numeric"
+                  placeholder="10, 13 or 17 digits"
                   value={formData.nidOrBirthCert}
                   onChange={e => setFormData({ ...formData, nidOrBirthCert: e.target.value })}
                   className="w-full pl-9 pr-3 py-2 text-sm border border-neutral-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF3B14] focus:border-transparent"

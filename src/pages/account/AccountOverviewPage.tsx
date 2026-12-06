@@ -173,7 +173,7 @@ export const AccountOverviewPage: React.FC = () => {
                 className="p-4 rounded-2xl border border-neutral-100 hover:border-neutral-200 transition-all bg-white hover:bg-neutral-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="flex items-start gap-3.5">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={order.restaurantImage || 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=100&q=80'}
                     alt=""
                     className="w-12 h-12 rounded-xl object-cover border border-neutral-100 shrink-0"

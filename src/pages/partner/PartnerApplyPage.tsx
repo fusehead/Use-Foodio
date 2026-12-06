@@ -43,6 +43,7 @@ export const PartnerApplyPage: React.FC = () => {
   const navigate = useNavigate();
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [submittedAppId, setSubmittedAppId] = useState<string | null>(
     submittedApplicationId
   );
@@ -106,10 +107,13 @@ export const PartnerApplyPage: React.FC = () => {
 
   const handleFinalSubmit = async () => {
     setIsSubmitting(true);
+    setSubmitError('');
     try {
       const appId = await submitApplication();
       setSubmittedAppId(appId);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Could not send your application. Please check your internet and try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -935,6 +939,9 @@ export const PartnerApplyPage: React.FC = () => {
               </Button>
             )}
           </div>
+          {submitError && (
+            <p className="mt-3 text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">{submitError}</p>
+          )}
         </div>
       </div>
     </div>

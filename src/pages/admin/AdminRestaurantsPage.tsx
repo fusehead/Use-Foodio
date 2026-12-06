@@ -207,7 +207,7 @@ export const AdminRestaurantsPage: React.FC = () => {
                     <tr key={rest.id} className="hover:bg-neutral-800/40 transition-colors">
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={rest.image}
                             alt={rest.name}
                             className="w-10 h-10 rounded-xl object-cover shrink-0 border border-neutral-800"

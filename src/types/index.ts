@@ -231,6 +231,7 @@ export interface PartnerApplication {
 export interface RiderApplication {
   fullName: string;
   phone: string;
+  email: string; // required: the welcome e-mail with the rider's login is sent here after approval
   nidOrBirthCert: string;
   area: string;
   vehicleType: 'bicycle' | 'motorcycle' | 'scooter' | 'walking';
@@ -557,6 +558,7 @@ export interface MultiStepRiderApplication {
   fullName: string;
   phone: string;
   email: string;
+  nidNumber: string; // NID / smart card number: one application per NID
   dateOfBirth: string;
   address: string;
   area: string;

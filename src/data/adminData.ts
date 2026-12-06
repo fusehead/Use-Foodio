@@ -23,7 +23,7 @@ export const initialAdminUser: AdminUser = {
   name: 'Foodio',
   email: 'ahnaf.mahir@usefoodio.com',
   role: 'Super Admin',
-  phone: '+880 1712-000000',
+  phone: '+880 1711-697608',
   permissions: ['view', 'create', 'update', 'delete', 'approve', 'reject', 'suspend', 'assign', 'refund', 'settle', 'export'],
   status: 'active',
   lastLogin: 'Active Session',
@@ -92,10 +92,10 @@ export const initialServiceAreas: AdminServiceArea[] = LAUNCH_CITIES.filter(c =>
 export const initialPlatformSettings: AdminPlatformSettings = {
   general: {
     platformName: 'Foodio',
-    supportPhone: '+880 1700-366346',
-    supportEmail: 'support@foodio.com.bd',
+    supportPhone: '+880 1711-697608',
+    supportEmail: 'support@usefoodio.com',
     supportAddress: 'Serving all 64 districts of Bangladesh',
-    emergencyHotline: '09612-FOODIO',
+    emergencyHotline: '+880 09617-00-88-77',
     maintenanceMode: false,
   },
   orders: {

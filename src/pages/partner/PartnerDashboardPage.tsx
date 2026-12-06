@@ -24,6 +24,9 @@ export const PartnerDashboardPage: React.FC = () => {
   const { restaurant, orders, updateOrderStatus } = usePartner();
   const navigate = useNavigate();
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
   const pendingOrders = orders.filter(
     o => o.status === 'new' || o.status === 'accepted' || o.status === 'preparing'
   );
@@ -67,26 +70,39 @@ export const PartnerDashboardPage: React.FC = () => {
 
   return (
     <PartnerLayout>
-      <div className="space-y-8 animate-fadeIn">
+      <div className="space-y-6 animate-fadeIn">
         {/* ================= DASHBOARD HEADER ================= */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-neutral-200/90 shadow-xs">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
-              Good afternoon, {restaurant.name} 👋
-            </h1>
-            <p className="text-xs sm:text-sm text-neutral-500 mt-1">
-              Here's what's happening with your restaurant operations in Bangladesh today.
-            </p>
-          </div>
+        <div className="relative overflow-hidden bg-gradient-to-br from-white via-white to-orange-50/70 border border-neutral-200/80 rounded-3xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
+          <div
+            className="absolute -right-10 -bottom-10 w-60 h-60 bg-[#FF3B14]/10 rounded-full blur-2xl pointer-events-none"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-orange-600">
+                  {restaurant.area ? `${restaurant.area} Partner` : 'Foodio Partner'}
+                </span>
+                <span className="text-neutral-400">•</span>
+                <span className="text-xs text-neutral-500">ID: {restaurant.id}</span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
+                {greeting}, {restaurant.name}! 👋
+              </h1>
+              <p className="text-xs sm:text-sm text-neutral-500">
+                Here's what's happening with your restaurant today.
+              </p>
+            </div>
 
-          <div className="flex items-center gap-2 self-start md:self-auto">
-            <Link
-              to="/partner/menu/add"
-              className="px-4 py-2.5 rounded-xl bg-[#FF3B14] hover:bg-[#e03410] text-white font-bold text-xs transition-colors flex items-center gap-1.5 shadow-md shadow-[#FF3B14]/20 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Food Item</span>
-            </Link>
+            <div className="flex items-center gap-2 self-start md:self-auto">
+              <Link
+                to="/partner/menu/add"
+                className="px-4 py-2.5 rounded-xl bg-[#FF3B14] hover:bg-[#e03410] text-white font-bold text-xs transition-colors flex items-center gap-1.5 shadow-md shadow-[#FF3B14]/20 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Food Item</span>
+              </Link>
+            </div>
           </div>
         </div>
 
@@ -101,7 +117,7 @@ export const PartnerDashboardPage: React.FC = () => {
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Card 1 */}
-            <div className="bg-white rounded-3xl p-5 border border-neutral-200/90 shadow-xs space-y-2">
+            <div className="bg-white rounded-3xl p-5 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-2">
               <div className="w-10 h-10 rounded-2xl bg-orange-50 text-[#FF3B14] flex items-center justify-center">
                 <ShoppingBag className="w-5 h-5" />
               </div>
@@ -114,7 +130,7 @@ export const PartnerDashboardPage: React.FC = () => {
             </div>
 
             {/* Card 2 */}
-            <div className="bg-white rounded-3xl p-5 border border-neutral-200/90 shadow-xs space-y-2">
+            <div className="bg-white rounded-3xl p-5 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-2">
               <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                 <DollarSign className="w-5 h-5" />
               </div>
@@ -127,7 +143,7 @@ export const PartnerDashboardPage: React.FC = () => {
             </div>
 
             {/* Card 3 */}
-            <div className="bg-white rounded-3xl p-5 border border-neutral-200/90 shadow-xs space-y-2">
+            <div className="bg-white rounded-3xl p-5 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-2">
               <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
                 <Clock className="w-5 h-5" />
               </div>
@@ -140,7 +156,7 @@ export const PartnerDashboardPage: React.FC = () => {
             </div>
 
             {/* Card 4 */}
-            <div className="bg-white rounded-3xl p-5 border border-neutral-200/90 shadow-xs space-y-2">
+            <div className="bg-white rounded-3xl p-5 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-2">
               <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center">
                 <Star className="w-5 h-5" />
               </div>
@@ -155,7 +171,7 @@ export const PartnerDashboardPage: React.FC = () => {
         </div>
 
         {/* ================= QUICK ACTIONS ================= */}
-        <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-4">
+        <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
           <h3 className="font-extrabold text-sm text-neutral-900">
             Quick Actions
           </h3>
@@ -213,7 +229,7 @@ export const PartnerDashboardPage: React.FC = () => {
         </div>
 
         {/* ================= TODAY'S ORDERS TABLE ================= */}
-        <div className="bg-white rounded-3xl border border-neutral-200/90 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] overflow-hidden">
           <div className="p-6 border-b border-neutral-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="font-extrabold text-base text-neutral-900">

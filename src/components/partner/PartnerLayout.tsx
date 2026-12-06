@@ -62,7 +62,7 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
 
   if (!isPartnerLoggedIn) {
     return (
-      <div className="min-h-screen bg-neutral-50 flex items-center justify-center text-neutral-500 text-xs">
+      <div className="min-h-screen bg-[#F6F7F9] flex items-center justify-center text-neutral-500 text-xs">
         Checking restaurant credentials...
       </div>
     );
@@ -158,7 +158,7 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
   };
 
   return (
-    <div className="min-h-screen bg-neutral-100/70 text-neutral-900 flex">
+    <div className="min-h-screen bg-[#F6F7F9] text-neutral-900 flex">
       <SoundGate />
       {/* ================= DESKTOP SIDEBAR ================= */}
       <aside className="hidden lg:flex lg:flex-col w-64 bg-white border-r border-neutral-200/90 shrink-0 select-none">
@@ -174,7 +174,7 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
 
         {/* Restaurant Mini Identity */}
         <div className="px-5 py-4 border-b border-neutral-100 bg-neutral-50/60 flex items-center gap-3">
-          <img
+          <img loading="lazy" decoding="async"
             src={restaurant.logo}
             alt=""
             className="w-10 h-10 rounded-xl object-cover border border-neutral-200 shrink-0"
@@ -225,7 +225,7 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
         {/* Footer actions */}
         <div className="p-4 border-t border-neutral-100 space-y-2">
           <Link
-            to="/restaurants/narsingdi-burger-house"
+            to={`/restaurants/${restaurant.id}`}
             target="_blank"
             className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-neutral-600 hover:text-[#FF3B14] hover:bg-orange-50 rounded-xl transition-colors"
           >
@@ -269,16 +269,16 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="hidden sm:block">
-              <h2 className="text-sm font-bold text-neutral-900 leading-tight">
+            <div className="min-w-0 max-w-[9.5rem] sm:max-w-none">
+              <h2 className="text-sm font-bold text-neutral-900 leading-tight truncate">
                 {restaurant.name}
               </h2>
               <div className="flex items-center gap-2 text-[11px] text-neutral-400">
-                <span>Bangladesh Partner Portal</span>
-                <span>•</span>
+                <span className="hidden sm:inline">Bangladesh Partner Portal</span>
+                <span className="hidden sm:inline">•</span>
                 <span className="text-emerald-600 font-semibold flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
-                  Live Orders Connected
+                  Live Orders
                 </span>
               </div>
             </div>
@@ -403,14 +403,14 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
         </header>
 
         {/* Content area */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-28 lg:pb-8">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-5xl w-full mx-auto pb-28 lg:pb-8">
           {children}
         </main>
       </div>
 
       {/* ================= MOBILE BOTTOM NAVIGATION (restaurant app) ================= */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-neutral-200 px-2 pt-1.5 rounded-t-3xl shadow-[0_-4px_16px_rgba(0,0,0,0.06)] grid grid-cols-5"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-neutral-200 px-2 pt-1.5 rounded-t-3xl shadow-xl grid grid-cols-5"
         style={{ paddingBottom: 'calc(var(--sab) + 6px)' }}
         aria-label="Restaurant navigation"
       >
@@ -426,7 +426,7 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
               key={item.path}
               to={item.path}
               className={`relative flex flex-col items-center gap-0.5 py-1.5 rounded-2xl transition-colors ${
-                isActive ? 'text-[#FF3B14] font-extrabold bg-orange-50' : 'text-neutral-500 font-medium'
+                isActive ? 'text-[#FF3B14] font-extrabold bg-[#FF3B14]/10' : 'text-neutral-500 hover:text-neutral-900 font-medium'
               }`}
             >
               <div className="relative">
@@ -473,6 +473,14 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            <div className="p-4 bg-neutral-50 border-b border-neutral-100 flex items-center gap-3">
+              <img loading="lazy" decoding="async" src={restaurant.logo} alt="" className="w-10 h-10 rounded-xl object-cover border border-neutral-200 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-xs text-neutral-900 truncate">{restaurant.name}</div>
+                <div className="text-[11px] text-neutral-500 truncate">{restaurant.phone || restaurant.area}</div>
+              </div>
             </div>
 
             <nav className="flex-1 p-3 space-y-1 overflow-y-auto">

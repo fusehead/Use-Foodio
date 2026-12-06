@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRider } from '../../context/RiderContext';
 import { RiderLayout } from '../../components/rider/RiderLayout';
-import { Button } from '../../components/common/Button';
 import {
   Settings,
   Volume2,
@@ -10,7 +9,7 @@ import {
   Globe,
   ShieldAlert,
   LogOut,
-  RefreshCw,
+  Mail,
   Bell,
   Smartphone,
   PhoneCall,
@@ -40,13 +39,6 @@ export const RiderSettingsPage: React.FC = () => {
 
   const handleLogout = () => {
     if (riderLogout()) navigate('/rider/login');
-  };
-
-  const handleResetDemo = () => {
-    localStorage.removeItem('foodio_rider_profile');
-    localStorage.removeItem('foodio_rider_active_delivery');
-    localStorage.removeItem('foodio_rider_deliveries');
-    window.location.reload();
   };
 
   return (
@@ -193,48 +185,55 @@ export const RiderSettingsPage: React.FC = () => {
               In case of road accident, harassment, or vehicle emergency during delivery hours, contact Foodio Dispatch immediately:
             </p>
 
-            <div className="p-3 bg-neutral-50 rounded-2xl border border-neutral-200/80 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <PhoneCall className="w-4 h-4 text-emerald-600" />
-                <span className="font-bold text-neutral-900">Foodio Dispatch Lead</span>
-              </div>
-              <span className="font-mono font-bold text-emerald-600">+880 1800-FOODIO</span>
+            <div className="space-y-2.5">
+              <a
+                href="tel:+88009617008877"
+                className="p-3.5 bg-neutral-50 hover:bg-emerald-50/60 rounded-2xl border border-neutral-200/80 flex items-center justify-between gap-3 text-xs transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+                    <PhoneCall className="w-4 h-4" />
+                  </span>
+                  <span className="font-bold text-neutral-900">Foodio Dispatch &amp; Emergency</span>
+                </div>
+                <span className="font-mono font-bold text-emerald-600 whitespace-nowrap">+880 09617-00-88-77</span>
+              </a>
+
+              <a
+                href="mailto:support@usefoodio.com"
+                className="p-3.5 bg-neutral-50 hover:bg-orange-50/60 rounded-2xl border border-neutral-200/80 flex items-center justify-between gap-3 text-xs transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-orange-500/10 text-[#FF3B14] flex items-center justify-center shrink-0">
+                    <Mail className="w-4 h-4" />
+                  </span>
+                  <span className="font-bold text-neutral-900">Foodio Support</span>
+                </div>
+                <span className="font-mono font-bold text-[#FF3B14] break-all text-right">support@usefoodio.com</span>
+              </a>
             </div>
           </div>
         </div>
 
-        {/* SAVE & RESET ACTIONS */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
-          <Button
-            variant="outline"
-            size="md"
-            onClick={handleResetDemo}
-            className="w-full sm:w-auto bg-white border-neutral-200/80 text-neutral-500 hover:text-neutral-900"
+        {/* ACTIONS */}
+        <div className="grid grid-cols-2 gap-3 pt-1">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="group flex items-center justify-center gap-2 min-h-[52px] rounded-2xl bg-white border border-rose-200 text-rose-600 text-sm font-bold shadow-sm transition-all hover:bg-rose-50 hover:border-rose-300 active:scale-[0.98] cursor-pointer"
           >
-            <RefreshCw className="w-4 h-4 mr-1.5" />
-            <span>Reset Demo State</span>
-          </Button>
+            <LogOut className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
+            <span>Log Out</span>
+          </button>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-            <Button
-              variant="outline"
-              size="md"
-              onClick={handleLogout}
-              className="bg-rose-500/10 border-rose-500/30 text-rose-600 hover:bg-rose-500/20"
-            >
-              <LogOut className="w-4 h-4 mr-1.5" />
-              <span>Log Out</span>
-            </Button>
-
-            <Button
-              variant="primary"
-              size="md"
-              onClick={handleSave}
-              className="shadow-md shadow-[#FF3B14]/20"
-            >
-              <span>Save Preferences</span>
-            </Button>
-          </div>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="flex items-center justify-center gap-2 min-h-[52px] rounded-2xl bg-gradient-to-r from-[#FF5E1E] to-[#FF2E00] text-white text-sm font-bold shadow-lg shadow-[#FF3B14]/25 transition-all hover:brightness-105 hover:shadow-xl active:scale-[0.98] cursor-pointer"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Save Preferences</span>
+          </button>
         </div>
       </div>
     </RiderLayout>

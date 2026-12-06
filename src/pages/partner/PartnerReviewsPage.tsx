@@ -46,7 +46,7 @@ export const PartnerReviewsPage: React.FC = () => {
         )}
 
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
             Customer Reviews
           </h1>
           <p className="text-xs sm:text-sm text-neutral-500 mt-1">
@@ -55,7 +55,7 @@ export const PartnerReviewsPage: React.FC = () => {
         </div>
 
         {/* Section 36: Rating Overview & Breakdown */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
           {/* Left score (4 cols) */}
           <div className="md:col-span-4 text-center md:border-r md:border-neutral-100 pr-0 md:pr-6 space-y-2">
             <div className="text-5xl font-extrabold text-neutral-900 font-mono">
@@ -104,7 +104,7 @@ export const PartnerReviewsPage: React.FC = () => {
           {reviews.map(review => (
             <div
               key={review.id}
-              className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-3"
+              className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>

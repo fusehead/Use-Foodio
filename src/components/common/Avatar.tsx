@@ -20,7 +20,7 @@ interface AvatarProps {
 /** Shows the customer's own photo, or a clean orange circle with their initials when they have not added one. */
 export const Avatar: React.FC<AvatarProps> = ({ user, className = 'w-10 h-10 rounded-full' }) => {
   if (hasRealAvatar(user?.avatar)) {
-    return <img src={user!.avatar} alt={user?.name || ''} className={`${className} object-cover`} referrerPolicy="no-referrer" />;
+    return <img loading="lazy" decoding="async" src={user!.avatar} alt={user?.name || ''} className={`${className} object-cover`} referrerPolicy="no-referrer" />;
   }
   return (
     <div

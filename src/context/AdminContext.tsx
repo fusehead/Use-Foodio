@@ -29,9 +29,12 @@ import {
 import { MenuItem } from '../types';
 import { subscribeAllRiderReviews, summarizeReviews } from '../services/riderReviews';
 import { randomPassword } from '../services/randomPassword';
+import { queueRiderWelcomeEmail, isValidEmail } from '../services/mailQueue';
 import { subscribeAvailableDeliveries } from '../services/orderSync';
 import { ADMIN_ALERT_AFTER_MIN, waitingSinceOf } from '../services/dispatch';
 import { subscribeRiderApplications, setRiderApplicationStatus } from '../services/riderApplications';
+import { subscribeRestaurantApplications, setRestaurantApplicationStatus } from '../services/restaurantApplications';
+import { releaseApplicantKeys, backfillApplicantKeys } from '../services/riderIdentity';
 import { docToAdminOrder } from '../services/adminStats';
 import { useCityStates, saveCityOpen } from '../services/serviceAreas';
 import { districtOf } from '../data/bangladeshLocations';
@@ -320,10 +323,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [isAdminAuthenticated]);
 
-  const [restaurantApplications, setRestaurantApplications] = useState<RestaurantApplication[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_rest_apps');
-    return saved ? JSON.parse(saved) : initialRestaurantApplications;
-  });
+  // Restaurant applications are sent from the website / partner portal and live in Firestore (restaurantApplications).
+  const [restaurantApplications, setRestaurantApplications] = useState<RestaurantApplication[]>([]);
 
   const [riders, setRiders] = useState<AdminRider[]>(() => {
     const saved = localStorage.getItem('foodio_admin_riders');
@@ -400,6 +401,23 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => unsub();
   }, [isAdminAuthenticated]);
 
+  useEffect(() => {
+    if (!isAdminAuthenticated) {
+      setRestaurantApplications([]);
+      return;
+    }
+    const unsub = subscribeRestaurantApplications(setRestaurantApplications);
+    return () => unsub();
+  }, [isAdminAuthenticated]);
+
+  // Applications sent before the "one application per e-mail / phone / NID" system get their keys once.
+  const identityBackfillRan = React.useRef(false);
+  useEffect(() => {
+    if (!isAdminAuthenticated || identityBackfillRan.current || riderApplications.length === 0) return;
+    identityBackfillRan.current = true;
+    backfillApplicantKeys(riderApplications).catch(() => {});
+  }, [isAdminAuthenticated, riderApplications]);
+
   const [deliveries, setDeliveries] = useState<AdminDelivery[]>(() => {
     const saved = localStorage.getItem('foodio_admin_deliveries');
     return saved ? JSON.parse(saved) : initialDeliveries;
@@ -461,10 +479,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     localStorage.setItem('foodio_admin_restaurants', JSON.stringify(restaurants));
   }, [restaurants]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_rest_apps', JSON.stringify(restaurantApplications));
-  }, [restaurantApplications]);
 
   useEffect(() => {
     localStorage.setItem('foodio_admin_riders', JSON.stringify(riders));
@@ -698,6 +712,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setRestaurantApplications(prev =>
       prev.map(a => (a.id === appId ? { ...a, status: 'Approved' } : a))
     );
+    setRestaurantApplicationStatus(appId, 'Approved').catch(err => {
+      console.warn('Could not save the approval:', err);
+      addLog('Approval NOT saved', 'Restaurant', appId, app.restaurantName, 'The application status could not be saved to the cloud. Check your internet and approve again.');
+    });
 
     addLog('Approved Restaurant Application', 'Restaurant', appId, app.restaurantName, `Trade license and NID verified. Restaurant is now Live on Foodio.`);
   };
@@ -709,6 +727,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setRestaurantApplications(prev =>
       prev.map(a => (a.id === appId ? { ...a, status: 'Rejected', rejectionReason: reason } : a))
     );
+    setRestaurantApplicationStatus(appId, 'Rejected', reason).catch(err => {
+      console.warn('Could not save the rejection:', err);
+      addLog('Rejection NOT saved', 'Restaurant', appId, app.restaurantName, 'The application status could not be saved to the cloud. Check your internet and reject again.');
+    });
 
     addLog('Rejected Restaurant Application', 'Restaurant', appId, app.restaurantName, `Reason: ${reason}`);
   };
@@ -895,8 +917,31 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       vehicleNumber: newRider.vehicleNumber || '',
       area: newRider.serviceArea.join(', '),
       status: 'Active',
-    }).then(() => {
-      window.alert(`Rider login created for ${newRider.name}.\n\nLogin: ${newRider.phone}\nPassword: ${tempPassword}\n\nGive this to the rider now (it is not shown again) and ask them to change it.`);
+      // what the rider wrote on the application: their profile is pre-filled with it (no need to type it again)
+      email: (app.email || '').trim(),
+      vehicleModel: newRider.vehicleModel || '',
+      address: app.address || '',
+      emergencyName: app.emergencyName || '',
+      emergencyRelationship: app.emergencyRelationship || '',
+      emergencyPhone: app.emergencyPhone || '',
+    }).then(async ({ created }) => {
+      // Welcome e-mail with the Rider ID + one-time password (sent by push-worker/mail-worker.js on the VPS).
+      // Only when a NEW login was created: for an existing account the password above was not applied.
+      let mailNote = 'No e-mail was sent (this application has no e-mail address).';
+      const riderEmail = (app.email || '').trim();
+      if (created && isValidEmail(riderEmail)) {
+        try {
+          await queueRiderWelcomeEmail({ to: riderEmail, name: newRider.name, riderId: newRider.id, phone: newRider.phone, password: tempPassword });
+          mailNote = `A welcome e-mail with the login details is being sent to ${riderEmail}.`;
+          addLog('Welcome e-mail queued', 'Rider', newRider.id, newRider.name, `Welcome e-mail with Rider ID and login queued for ${riderEmail}.`);
+        } catch (mailErr) {
+          console.warn('Could not queue the welcome e-mail:', mailErr);
+          mailNote = 'The welcome e-mail could NOT be queued. Please give the details to the rider yourself.';
+        }
+      } else if (!created) {
+        mailNote = 'This rider already had a login, so the password above was not changed and no e-mail was sent.';
+      }
+      window.alert(`Rider login created for ${newRider.name}.\n\nRider ID: ${newRider.id}\nLogin: ${newRider.phone}\nPassword: ${tempPassword}\n\n${mailNote}\nThis is a ONE-TIME password: the rider is asked to set their own new password at the first sign-in. It is not shown again.`);
     }).catch(err => {
       console.warn('Could not create the rider login:', err);
       addLog('Rider login NOT created', 'Rider', newRider.id, newRider.name, `${portalErrorMessage(err)} Open Riders -> Set password to create it.`);
@@ -912,6 +957,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setRiderApplications(prev =>
       prev.map(a => (a.id === appId ? { ...a, status: 'Rejected', rejectionReason: reason } : a))
     );
+    // A rejected applicant may apply again: free their e-mail / phone / NID.
+    releaseApplicantKeys({ email: app.email, phone: app.phone, nid: app.nidNumber }).catch(() => {});
     setRiderApplicationStatus(appId, 'Rejected', reason).catch(err => {
       console.warn('Could not save the rejection:', err);
       addLog('Rejection NOT saved', 'Rider', appId, app.name, 'The application status could not be saved to the cloud. Check your internet and reject again.');
@@ -1332,9 +1379,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           id: a.riderId || a.id,
           name: a.name,
           phone: a.phone,
-          email: '',
+          email: a.email || '',
           vehicleType: a.vehicleType,
-          vehicleModel: '',
+          vehicleModel: a.vehicleModel || '',
           vehicleNumber: a.vehicleNumber,
           drivingLicenseNumber: '',
           serviceArea: (a.area || '').split(',').map(x => x.trim()).filter(Boolean),
@@ -1345,7 +1392,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           walletBalance: 0,
           totalEarned: 0,
           joinedDate: a.createdAt || 'Today',
-          emergencyContact: { name: '', relationship: '', phone: '' },
+          emergencyContact: { name: a.emergencyName || '', relationship: a.emergencyRelationship || '', phone: a.emergencyPhone || '' },
         }));
       return [...fresh, ...prev];
     });
@@ -1355,13 +1402,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [riderAccounts, setRiderAccounts] = useState<RiderAccountLive[] | null>(null);
   const [presenceTick, setPresenceTick] = useState(0);
   useEffect(() => {
+    // Listing riders needs the admin sign-in (see the customers listener above): start it only once signed in.
+    if (!isAdminAuthenticated) {
+      setRiderAccounts(null);
+      return;
+    }
     const unsub = subscribeRiderAccounts(setRiderAccounts);
     const t = setInterval(() => setPresenceTick(n => n + 1), 30 * 1000); // re-check "last seen" freshness
     return () => {
       unsub();
       clearInterval(t);
     };
-  }, []);
+  }, [isAdminAuthenticated]);
 
   useEffect(() => {
     if (!riderAccounts) return;
@@ -1405,9 +1457,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             id: a.riderId || a.id,
             name: a.name,
             phone: a.phone,
-            email: '',
+            email: a.email || '',
             vehicleType: a.vehicleType,
-            vehicleModel: '',
+            vehicleModel: a.vehicleModel || '',
             vehicleNumber: a.vehicleNumber,
             drivingLicenseNumber: '',
             serviceArea: (a.area || '').split(',').map(x => x.trim()).filter(Boolean),
@@ -1418,7 +1470,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             walletBalance: 0,
             totalEarned: 0,
             joinedDate: a.createdAt || 'Today',
-            emergencyContact: { name: '', relationship: '', phone: '' },
+            emergencyContact: { name: a.emergencyName || '', relationship: a.emergencyRelationship || '', phone: a.emergencyPhone || '' },
           };
         });
 
@@ -1428,10 +1480,16 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Rider identity documents uploaded from the rider portal (admin only).
   const [kycList, setKycList] = useState<RiderKyc[]>([]);
+  // Listing the documents needs the admin sign-in: a listener started before sign-in is refused by the rules
+  // and stays dead, so start it only once the admin is signed in (same as customers / applications above).
   useEffect(() => {
+    if (!isAdminAuthenticated) {
+      setKycList([]);
+      return;
+    }
     const unsub = subscribeAllKyc(setKycList);
     return () => unsub();
-  }, []);
+  }, [isAdminAuthenticated]);
 
   // Riders as the admin sees them: live verification status + the rider's own photo from the cloud.
   // A rider is "Verified" only after the admin verified the uploaded documents.
@@ -1443,8 +1501,20 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const acc = accBy.get(key);
       if (!acc) return r; // not a cloud login (older browser-only record)
       const k = kycBy.get(key);
+      const str = (v: unknown, fallback: string) => (typeof v === 'string' && v.trim() ? v : fallback);
+      const motor = r.vehicleType === 'motorcycle' || r.vehicleType === 'scooter';
       return {
         ...r,
+        // the rider's own profile edits (saved in the cloud) are what the admin sees
+        name: str(acc.name, r.name),
+        email: str(acc.email, r.email),
+        vehicleModel: str(acc.vehicleModel, r.vehicleModel),
+        vehicleNumber: motor ? str(acc.vehicleNumber, r.vehicleNumber) : r.vehicleNumber,
+        emergencyContact: {
+          name: str(acc.emergencyName, r.emergencyContact?.name || ''),
+          relationship: str(acc.emergencyRelationship, r.emergencyContact?.relationship || ''),
+          phone: str(acc.emergencyPhone, r.emergencyContact?.phone || ''),
+        },
         avatar: acc.avatar || '',
         verificationStatus: k ? (k.status === 'verified' ? 'Verified' : k.status === 'rejected' ? 'Rejected' : 'Pending') : 'Pending',
         drivingLicenseNumber: k?.drivingLicenseNumber || r.drivingLicenseNumber,

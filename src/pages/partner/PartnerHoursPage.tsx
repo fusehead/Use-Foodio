@@ -84,9 +84,9 @@ export const PartnerHoursPage: React.FC = () => {
         </Link>
 
         {/* Header */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-[#111418] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
               Weekly Operating Schedule
             </h1>
             <p className="text-xs text-neutral-500 mt-1">
@@ -106,7 +106,7 @@ export const PartnerHoursPage: React.FC = () => {
         </div>
 
         {/* Days Table */}
-        <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs divide-y divide-neutral-100 text-xs">
+        <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] divide-y divide-neutral-100 text-xs">
           {hours.map((day, dayIndex) => (
             <div
               key={day.day}

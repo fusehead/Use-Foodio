@@ -297,7 +297,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <div className="flex items-center justify-between py-1 text-xs text-neutral-500">
               <LocationSelector compact />
-              <span className="text-[11px] font-semibold text-neutral-400">By MABC Tech</span>
             </div>
 
             {navLinks.map(link => {

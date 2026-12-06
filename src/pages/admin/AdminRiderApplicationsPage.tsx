@@ -79,6 +79,11 @@ export const AdminRiderApplicationsPage: React.FC = () => {
                       <p className="text-xs text-neutral-400">
                         Phone: <span className="font-mono text-white font-bold">{app.phone}</span> •{' '}
                         Email: <span className="font-mono text-neutral-300">{app.email}</span>
+                        {app.nidNumber ? (
+                          <>
+                            {' '}• NID: <span className="font-mono text-neutral-300">{app.nidNumber}</span>
+                          </>
+                        ) : null}
                       </p>
                     </div>
                   </div>

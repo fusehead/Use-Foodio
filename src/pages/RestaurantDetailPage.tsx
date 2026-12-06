@@ -141,7 +141,7 @@ export const RestaurantDetailPage: React.FC = () => {
         <div className={IS_APP ? 'bg-white rounded-b-[2rem] overflow-hidden shadow-md' : 'bg-white rounded-3xl overflow-hidden border border-neutral-200/80 shadow-sm'}>
           {/* Cover Image */}
           <div className={`relative w-full overflow-hidden bg-neutral-900 ${IS_APP ? 'h-80' : 'h-60 sm:h-80'}`}>
-            <img
+            <img loading="lazy" decoding="async"
               src={restaurant.image}
               alt={restaurant.name}
               className="w-full h-full object-cover opacity-90"
@@ -183,7 +183,7 @@ export const RestaurantDetailPage: React.FC = () => {
             {/* Overlay Meta on Cover */}
             <div className="absolute bottom-6 left-6 right-6 text-white flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="flex items-center gap-4">
-                <img
+                <img loading="lazy" decoding="async"
                   src={restaurant.logo || restaurant.image}
                   alt=""
                   className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-white shadow-xl shrink-0"

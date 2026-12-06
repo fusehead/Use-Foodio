@@ -234,17 +234,34 @@ export const AdminRiderDetailPage: React.FC = () => {
             </p>
           ) : (
             <>
-              <div className={`grid grid-cols-1 ${kyc.licenseImage ? 'sm:grid-cols-2' : ''} gap-4 text-xs`}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div className="space-y-2">
                   <div className="flex items-center gap-1.5 font-bold text-neutral-300">
-                    <FileText className="w-4 h-4 text-neutral-500" /> National ID (NID)
+                    <FileText className="w-4 h-4 text-neutral-500" /> NID — Front side
                   </div>
                   <img
                     src={kyc.nidImage}
-                    alt="NID"
-                    onClick={() => setZoomImage({ src: kyc.nidImage, title: `${rider.name} — NID` })}
+                    alt="NID front"
+                    onClick={() => setZoomImage({ src: kyc.nidImage, title: `${rider.name} — NID front` })}
                     className="w-full h-48 object-contain rounded-xl border border-neutral-800 bg-neutral-950 cursor-zoom-in"
                   />
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 font-bold text-neutral-300">
+                    <FileText className="w-4 h-4 text-neutral-500" /> NID — Back side
+                  </div>
+                  {kyc.nidBackImage ? (
+                    <img
+                      src={kyc.nidBackImage}
+                      alt="NID back"
+                      onClick={() => setZoomImage({ src: kyc.nidBackImage as string, title: `${rider.name} — NID back` })}
+                      className="w-full h-48 object-contain rounded-xl border border-neutral-800 bg-neutral-950 cursor-zoom-in"
+                    />
+                  ) : (
+                    <div className="w-full h-48 rounded-xl border border-dashed border-neutral-800 bg-neutral-950 flex items-center justify-center text-neutral-500 text-center px-4">
+                      Back side not uploaded (documents were sent before the back side was required). Reject to ask the rider to upload both sides.
+                    </div>
+                  )}
                 </div>
                 {kyc.licenseImage && (
                 <div className="space-y-2">

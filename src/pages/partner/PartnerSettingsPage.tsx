@@ -81,7 +81,7 @@ export const PartnerSettingsPage: React.FC = () => {
         )}
 
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
             Partner Portal Settings
           </h1>
           <p className="text-xs sm:text-sm text-neutral-500 mt-1">
@@ -91,7 +91,7 @@ export const PartnerSettingsPage: React.FC = () => {
 
         <form onSubmit={handleSave} className="space-y-6">
           {/* Section 1: Merchant Account */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs space-y-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-neutral-100 font-bold text-sm text-neutral-900">
               <User className="w-4 h-4 text-[#FF3B14]" />
               <span>Owner & Contact Details</span>
@@ -137,7 +137,7 @@ export const PartnerSettingsPage: React.FC = () => {
           </div>
 
           {/* Section 2: Security & Password */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs space-y-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100 font-bold text-sm text-neutral-900">
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-[#FF3B14]" />
@@ -157,7 +157,7 @@ export const PartnerSettingsPage: React.FC = () => {
           </div>
 
           {/* Section 3: Kitchen & Hardware Preferences */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs space-y-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-neutral-100 font-bold text-sm text-neutral-900">
               <Volume2 className="w-4 h-4 text-[#FF3B14]" />
               <span>Kitchen Hardware & Operational Sound</span>
@@ -197,7 +197,7 @@ export const PartnerSettingsPage: React.FC = () => {
           </div>
 
           {/* Section 4: Notifications */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs space-y-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-neutral-100 font-bold text-sm text-neutral-900">
               <Bell className="w-4 h-4 text-[#FF3B14]" />
               <span>Partner Notification Preferences</span>

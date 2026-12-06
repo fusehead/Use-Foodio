@@ -91,7 +91,7 @@ export const OrdersPage: React.FC = () => {
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-neutral-100 gap-2">
                     <div className="flex items-center gap-3">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={order.restaurantImage || 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=100&q=80'}
                         alt=""
                         className="w-10 h-10 rounded-xl object-cover border border-neutral-100 shrink-0"

@@ -33,9 +33,11 @@ import {
   portalSignIn,
   portalSignOut,
   subscribePortalSession,
+  setFirstPortalPassword,
   portalErrorMessage,
   MerchantProfile,
 } from '../services/portalAuth';
+import { submitRestaurantApplication } from '../services/restaurantApplications';
 import { useRepeatingAlert } from '../services/alertSound';
 import { getStoredRestaurants, updateRestaurant as updateStoreRestaurant } from '../services/restaurantStorage';
 
@@ -51,6 +53,8 @@ interface PartnerContextType {
   isPartnerLoggedIn: boolean;
   partnerLogin: (identifier: string, password?: string) => Promise<boolean>;
   partnerLogout: () => void;
+  mustChangePassword: boolean;
+  setFirstPassword: (newPassword: string, oneTimePassword?: string) => Promise<void>;
   partnerRegister: (data: {
     restaurantName: string;
     ownerName: string;
@@ -132,7 +136,21 @@ const initialApplicationDraft: MultiStepPartnerApplication = {
   tradeLicenseUploaded: false,
   businessDocUploaded: false,
   supportingDocUploaded: false,
+  nidNumber: '',
+  logoImage: '',
+  menuImage: '',
+  tradeLicenseImage: '',
+  nidFrontImage: '',
+  nidBackImage: '',
+  payoutMethod: 'bkash',
+  payoutHolder: '',
+  payoutAccount: '',
+  payoutBankName: '',
+  payoutBranch: '',
 };
+
+// Photos are far too big for localStorage: the saved draft keeps the text only.
+const DRAFT_IMAGE_KEYS = ['logoImage', 'menuImage', 'tradeLicenseImage', 'nidFrontImage', 'nidBackImage'] as const;
 
 const PartnerContext = createContext<PartnerContextType | undefined>(undefined);
 
@@ -148,6 +166,23 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
       return false;
     }
   });
+
+  // One-time password still in use? (kept on the device so a reload cannot skip the "set new password" step)
+  const [mustChangePassword, setMustChangePassword] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('foodio_partner_must_change') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (mustChangePassword) localStorage.setItem('foodio_partner_must_change', '1');
+      else localStorage.removeItem('foodio_partner_must_change');
+    } catch {}
+  }, [mustChangePassword]);
+  // The password typed at sign-in, kept only in memory (never saved) so the new one can be compared with it.
+  const signInPasswordRef = useRef<string>('');
 
   // Restaurant profile
   const [restaurant, setRestaurant] = useState<PartnerRestaurant>(() => {
@@ -246,7 +281,7 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
   const [applicationDraft, setApplicationDraft] = useState<MultiStepPartnerApplication>(() => {
     try {
       const saved = localStorage.getItem('foodio_partner_app_draft');
-      return saved ? JSON.parse(saved) : initialApplicationDraft;
+      return saved ? { ...initialApplicationDraft, ...JSON.parse(saved) } : initialApplicationDraft;
     } catch {
       return initialApplicationDraft;
     }
@@ -442,13 +477,16 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     try {
-      localStorage.setItem('foodio_partner_app_draft', JSON.stringify(applicationDraft));
+      const textOnly: Record<string, unknown> = { ...applicationDraft };
+      DRAFT_IMAGE_KEYS.forEach(k => (textOnly[k] = ''));
+      localStorage.setItem('foodio_partner_app_draft', JSON.stringify(textOnly));
     } catch {}
   }, [applicationDraft]);
 
   // Auth methods
   // Fill the portal with the restaurant that belongs to this partner account
   const applyMerchantProfile = (merchant: MerchantProfile) => {
+    setMustChangePassword(!!merchant.mustChangePassword);
     // Load their restaurant profile
     const stored = getStoredRestaurants();
     const targetRest = stored.find(r => r.id === merchant.restaurantId);
@@ -498,9 +536,23 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (e: any) {
       throw new Error(portalErrorMessage(e));
     }
+    signInPasswordRef.current = passwordAttempt || '';
     setIsPartnerLoggedIn(true);
     applyMerchantProfile(merchant);
     return true;
+  };
+
+  const setFirstPassword = async (newPassword: string, oneTimePassword?: string): Promise<void> => {
+    const current = oneTimePassword || signInPasswordRef.current || undefined;
+    try {
+      await setFirstPortalPassword('partner', newPassword, current);
+    } catch (e: any) {
+      // Firebase wants a fresh sign-in (e.g. the page was reloaded): the page then asks for the one-time password.
+      if (e?.code === 'auth/requires-recent-login') throw Object.assign(new Error('NEED_ONE_TIME_PASSWORD'), { code: 'need-current' });
+      throw new Error(portalErrorMessage(e));
+    }
+    signInPasswordRef.current = '';
+    setMustChangePassword(false);
   };
 
   // Keep the portal in sync with Firebase Authentication (restores the session on reload,
@@ -530,6 +582,7 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const partnerLogout = () => {
+    signInPasswordRef.current = '';
     setIsPartnerLoggedIn(false);
     portalSignOut('partner').catch(() => {});
   };
@@ -840,37 +893,8 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const submitApplication = async (): Promise<string> => {
-    await new Promise(r => setTimeout(r, 600));
-    const appId = `FP-${Date.now().toString().slice(-4)}`;
-    // Save the application so admin can review it. The district chosen here
-    // becomes the restaurant's location automatically on approval.
-    try {
-      const raw = localStorage.getItem('foodio_admin_rest_apps');
-      const existing = raw ? JSON.parse(raw) : [];
-      const d = applicationDraft;
-      existing.unshift({
-        id: appId,
-        restaurantName: d.restaurantName,
-        ownerName: d.ownerName,
-        phone: d.phone,
-        email: d.email,
-        area: d.area || 'Dhaka',
-        address: d.address,
-        cuisine: d.cuisines && d.cuisines.length ? d.cuisines : [d.category || 'Fast Food'],
-        tradeLicenseNumber: d.tradeLicenseNumber || '',
-        nidNumber: '',
-        bankAccount: '',
-        submittedAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        documents: {
-          tradeLicense: !!d.tradeLicenseUploaded,
-          nid: !!d.businessDocUploaded,
-          menuCard: !!d.supportingDocUploaded,
-          taxCertificate: false,
-        },
-        status: 'Pending',
-      });
-      localStorage.setItem('foodio_admin_rest_apps', JSON.stringify(existing));
-    } catch {}
+    // Saved in Firestore (restaurantApplications) so the admin panel really receives it, from any device.
+    const appId = await submitRestaurantApplication(applicationDraft);
     setSubmittedApplicationId(appId);
     try {
       localStorage.setItem('foodio_partner_submitted_id', appId);
@@ -884,6 +908,8 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
         isPartnerLoggedIn,
         partnerLogin,
         partnerLogout,
+        mustChangePassword,
+        setFirstPassword,
         partnerRegister,
         restaurant,
         updateRestaurant,

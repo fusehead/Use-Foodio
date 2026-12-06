@@ -73,7 +73,7 @@ export const DEFAULT_MASTER_ADMIN = {
   name: 'Foodio',
   email: 'ahnaf.mahir@usefoodio.com',
   role: 'Super Admin' as const,
-  phone: '+880 1712-000000',
+  phone: '+880 1711-697608',
 };
 
 /**

@@ -41,7 +41,7 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
       <div className="space-y-6">
         {/* Banner with info overlay */}
         <div className="relative h-48 sm:h-56 rounded-2xl overflow-hidden shadow-inner">
-          <img
+          <img loading="lazy" decoding="async"
             src={restaurant.image}
             alt={restaurant.name}
             className="w-full h-full object-cover"
@@ -100,7 +100,7 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
                     key={item.id}
                     className="flex items-center justify-between gap-4 p-3 rounded-xl border border-neutral-100 hover:border-neutral-200 transition-colors bg-white hover:bg-neutral-50/50"
                   >
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={item.image}
                       alt={item.name}
                       className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg object-cover shrink-0"

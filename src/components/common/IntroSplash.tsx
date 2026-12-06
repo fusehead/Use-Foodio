@@ -12,7 +12,8 @@ import { isAppReady } from '../../appReady';
  *   the final pass uncover the app, so it never opens half-loaded.
  */
 const SEEN_KEY = 'foodio_intro_seen';
-const REVEAL_MS = 850;
+// Final ride that uncovers the app. Was 850 ms; +2 seconds so the scooter animation is longer.
+const REVEAL_MS = 850 + 2000;
 const LOOP_MS = 500;
 const START_DELAY_MS = 40;
 const MAX_WAIT_MS = 3000;

@@ -20,10 +20,14 @@ import {
   X,
   Camera,
   Clock,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
+import { MIN_PORTAL_PASSWORD } from '../../services/portalAuth';
 
 export const RiderProfilePage: React.FC = () => {
-  const { profile, updateProfile, kyc, setOwnAvatar } = useRider();
+  const { profile, updateProfile, kyc, setOwnAvatar, changePassword } = useRider();
 
   const fileRef = useRef<HTMLInputElement>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -52,6 +56,55 @@ export const RiderProfilePage: React.FC = () => {
     return { label: 'Not uploaded', cls: 'bg-neutral-100 text-neutral-500 border-neutral-300', icon: 'text-neutral-500' };
   })();
 
+  // Change password
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pwCurrent, setPwCurrent] = useState('');
+  const [pwNew, setPwNew] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
+  const [pwShow, setPwShow] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwDone, setPwDone] = useState(false);
+
+  const closePw = () => {
+    setPwOpen(false);
+    setPwCurrent('');
+    setPwNew('');
+    setPwConfirm('');
+    setPwShow(false);
+    setPwError('');
+    setPwDone(false);
+  };
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError('');
+    if (pwNew.length < MIN_PORTAL_PASSWORD) {
+      setPwError(`New password must be at least ${MIN_PORTAL_PASSWORD} characters.`);
+      return;
+    }
+    if (pwNew !== pwConfirm) {
+      setPwError('The two new passwords do not match.');
+      return;
+    }
+    if (pwNew === pwCurrent) {
+      setPwError('The new password must be different from the current one.');
+      return;
+    }
+    setPwBusy(true);
+    try {
+      await changePassword(pwCurrent, pwNew);
+      setPwDone(true);
+      setTimeout(closePw, 1800);
+    } catch (err: any) {
+      // A wrong current password comes back as "Incorrect ID or password." - say it in the right words here.
+      const msg = String(err?.message || '');
+      setPwError(msg.startsWith('Incorrect ID') ? 'Your current password is not correct.' : msg || 'Could not change the password.');
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [formData, setFormData] = useState({
     name: profile.name,
@@ -65,22 +118,51 @@ export const RiderProfilePage: React.FC = () => {
     emergencyRelationship: profile.emergencyContact.relationship,
   });
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    updateProfile({
-      name: formData.name,
-      phone: formData.phone,
-      email: formData.email,
-      address: formData.address,
-      vehicleModel: formData.vehicleModel,
-      vehicleNumber: formData.vehicleNumber,
-      emergencyContact: {
-        name: formData.emergencyName,
-        phone: formData.emergencyPhone,
-        relationship: formData.emergencyRelationship,
-      },
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const isMotor = profile.vehicleType !== 'bicycle';
+
+  const openEdit = () => {
+    // always start from the saved details (so what the rider sees is what is in the cloud)
+    setFormData({
+      name: profile.name,
+      phone: profile.phone,
+      email: profile.email,
+      address: profile.address,
+      vehicleModel: profile.vehicleModel,
+      vehicleNumber: profile.vehicleNumber,
+      emergencyName: profile.emergencyContact.name,
+      emergencyPhone: profile.emergencyContact.phone,
+      emergencyRelationship: profile.emergencyContact.relationship,
     });
-    setEditModalOpen(false);
+    setSaveError('');
+    setEditModalOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaveError('');
+    setSaveBusy(true);
+    try {
+      // The phone number is the rider's login: only the admin can change it.
+      await updateProfile({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        address: formData.address.trim(),
+        vehicleModel: formData.vehicleModel.trim(),
+        ...(isMotor ? { vehicleNumber: formData.vehicleNumber.trim() } : {}),
+        emergencyContact: {
+          name: formData.emergencyName.trim(),
+          phone: formData.emergencyPhone.trim(),
+          relationship: formData.emergencyRelationship.trim(),
+        },
+      });
+      setEditModalOpen(false);
+    } catch (err: any) {
+      setSaveError(err?.message || 'Could not save your changes.');
+    } finally {
+      setSaveBusy(false);
+    }
   };
 
   return (
@@ -95,15 +177,26 @@ export const RiderProfilePage: React.FC = () => {
             </p>
           </div>
 
-          <Button
-            variant="dark"
-            size="md"
-            onClick={() => setEditModalOpen(true)}
-            className="cursor-pointer"
-          >
-            <Edit2 className="w-4 h-4 mr-1.5" />
-            <span>Edit Profile</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => setPwOpen(true)}
+              className="cursor-pointer"
+            >
+              <Lock className="w-4 h-4 mr-1.5" />
+              <span>Change Password</span>
+            </Button>
+            <Button
+              variant="dark"
+              size="md"
+              onClick={openEdit}
+              className="cursor-pointer"
+            >
+              <Edit2 className="w-4 h-4 mr-1.5" />
+              <span>Edit Profile</span>
+            </Button>
+          </div>
         </div>
 
         {/* PROFILE HERO CARD */}
@@ -297,6 +390,86 @@ export const RiderProfilePage: React.FC = () => {
         </div>
       </div>
 
+      {/* CHANGE PASSWORD MODAL */}
+      {pwOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-neutral-200/80 rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-4 max-h-[90vh] overflow-y-auto shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-neutral-900">Change Password</h3>
+              <button type="button" onClick={closePw} className="text-neutral-500 hover:text-neutral-900">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {pwDone ? (
+              <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-600 text-xs flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Password changed successfully.</span>
+              </div>
+            ) : (
+              <form onSubmit={handlePasswordSubmit} className="space-y-3 text-xs">
+                {pwError && (
+                  <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{pwError}</span>
+                  </div>
+                )}
+                <div>
+                  <label className="block font-bold text-neutral-600 uppercase mb-1">Current Password</label>
+                  <input
+                    type={pwShow ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={pwCurrent}
+                    onChange={e => setPwCurrent(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-neutral-300 rounded-xl text-neutral-900 focus:outline-none focus:border-[#FF3B14]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-neutral-600 uppercase mb-1">New Password</label>
+                  <input
+                    type={pwShow ? 'text' : 'password'}
+                    required
+                    autoComplete="new-password"
+                    placeholder={`At least ${MIN_PORTAL_PASSWORD} characters`}
+                    value={pwNew}
+                    onChange={e => setPwNew(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-neutral-300 rounded-xl text-neutral-900 focus:outline-none focus:border-[#FF3B14]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-neutral-600 uppercase mb-1">Confirm New Password</label>
+                  <input
+                    type={pwShow ? 'text' : 'password'}
+                    required
+                    autoComplete="new-password"
+                    value={pwConfirm}
+                    onChange={e => setPwConfirm(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-neutral-300 rounded-xl text-neutral-900 focus:outline-none focus:border-[#FF3B14]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPwShow(v => !v)}
+                  className="flex items-center gap-1.5 text-neutral-500 hover:text-neutral-900 cursor-pointer"
+                >
+                  {pwShow ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  <span>{pwShow ? 'Hide passwords' : 'Show passwords'}</span>
+                </button>
+                <div className="pt-3 flex items-center justify-end gap-3">
+                  <Button type="button" variant="dark" size="md" onClick={closePw}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="primary" size="md" disabled={pwBusy}>
+                    {pwBusy ? 'Saving...' : 'Update Password'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* EDIT MODAL */}
       {editModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -329,10 +502,10 @@ export const RiderProfilePage: React.FC = () => {
                   <label className="block font-bold text-neutral-600 uppercase mb-1">Phone</label>
                   <input
                     type="tel"
-                    required
+                    readOnly
                     value={formData.phone}
-                    onChange={e => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-neutral-300 rounded-xl text-neutral-900 focus:outline-none focus:border-[#FF3B14]"
+                    title="Your phone number is your login. Contact Foodio Admin to change it."
+                    className="w-full px-3 py-2 bg-neutral-100 border border-neutral-300 rounded-xl text-neutral-500 cursor-not-allowed"
                   />
                 </div>
                 <div>
@@ -370,6 +543,7 @@ export const RiderProfilePage: React.FC = () => {
                     className="w-full px-3 py-2 bg-white border border-neutral-300 rounded-xl text-neutral-900 focus:outline-none focus:border-[#FF3B14]"
                   />
                 </div>
+                {isMotor && (
                 <div>
                   <label className="block font-bold text-neutral-600 uppercase mb-1">
                     License Plate #
@@ -381,6 +555,7 @@ export const RiderProfilePage: React.FC = () => {
                     className="w-full px-3 py-2 bg-white border border-neutral-300 rounded-xl text-neutral-900 focus:outline-none focus:border-[#FF3B14]"
                   />
                 </div>
+                )}
               </div>
 
               <div className="pt-2 border-t border-neutral-200/80 space-y-2">
@@ -412,6 +587,13 @@ export const RiderProfilePage: React.FC = () => {
                 </div>
               </div>
 
+              {saveError && (
+                <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{saveError}</span>
+                </div>
+              )}
+
               <div className="pt-4 flex items-center justify-end gap-3">
                 <Button
                   type="button"
@@ -422,8 +604,8 @@ export const RiderProfilePage: React.FC = () => {
                 >
                   Cancel
                 </Button>
-                <Button type="submit" variant="primary" size="md">
-                  Save Changes
+                <Button type="submit" variant="primary" size="md" disabled={saveBusy}>
+                  {saveBusy ? 'Saving...' : 'Save Changes'}
                 </Button>
               </div>
             </form>

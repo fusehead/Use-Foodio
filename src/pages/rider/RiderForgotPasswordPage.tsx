@@ -110,7 +110,7 @@ export const RiderForgotPasswordPage: React.FC = () => {
 
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-neutral-500">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Foodio Dispatch Support Hotline: +880 1800-FOODIO</span>
+          <span>Foodio Dispatch Support Hotline: +880 09617-00-88-77</span>
         </div>
       </div>
     </div>

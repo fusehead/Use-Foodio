@@ -98,10 +98,10 @@ export const PartnerCategoriesPage: React.FC = () => {
         </Link>
 
         {/* Header */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs space-y-4">
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-extrabold text-[#111418] tracking-tight">
+              <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
                 Menu Categories
               </h1>
               <p className="text-xs text-neutral-500 mt-1">
@@ -131,7 +131,7 @@ export const PartnerCategoriesPage: React.FC = () => {
         </div>
 
         {/* Categories List */}
-        <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-3">
+        <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-3">
           <h3 className="font-extrabold text-sm text-neutral-900 mb-2">
             Configured Categories ({categories.length})
           </h3>

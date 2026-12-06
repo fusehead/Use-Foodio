@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { assertApplicantAvailable, isValidNidNumber } from '../../services/riderIdentity';
 import { Link, useNavigate } from 'react-router-dom';
 import { useRider } from '../../context/RiderContext';
 import { Button } from '../../components/common/Button';
@@ -60,6 +61,12 @@ export const RiderApplyPage: React.FC = () => {
       if (!/^01\d{9}$/.test(phoneDigits)) {
         errs.phone = 'Valid 11-digit mobile number is required (e.g. 01812345678).';
       }
+      const emailTrim = (applicationDraft.email || '').trim();
+      if (!emailTrim) errs.email = 'E-mail address is required (your login details are sent there).';
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) errs.email = 'Please enter a valid e-mail address.';
+      if (!isValidNidNumber(applicationDraft.nidNumber)) {
+        errs.nidNumber = 'Valid NID number is required (10, 13 or 17 digits).';
+      }
       if (!applicationDraft.address.trim()) errs.address = 'Present address is required.';
     }
 
@@ -93,11 +100,30 @@ export const RiderApplyPage: React.FC = () => {
     return Object.keys(errs).length === 0;
   };
 
-  const handleNext = () => {
-    if (validateStep(currentStep)) {
-      setCurrentStep(prev => Math.min(6, prev + 1));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+  const [checkingStep, setCheckingStep] = useState(false);
+
+  const handleNext = async () => {
+    if (!validateStep(currentStep)) return;
+    if (currentStep === 1) {
+      // One person = one application: the e-mail, phone number and NID number must not have been used before.
+      setCheckingStep(true);
+      try {
+        await assertApplicantAvailable({
+          email: applicationDraft.email,
+          phone: applicationDraft.phone,
+          nid: applicationDraft.nidNumber,
+        });
+      } catch (err: any) {
+        const field = err?.field as 'email' | 'phone' | 'nid' | undefined;
+        const key = field === 'nid' ? 'nidNumber' : field || 'submit';
+        setErrors({ [key]: err?.message || 'These details have already been used.' });
+        setCheckingStep(false);
+        return;
+      }
+      setCheckingStep(false);
     }
+    setCurrentStep(prev => Math.min(6, prev + 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleBack = () => {
@@ -114,7 +140,16 @@ export const RiderApplyPage: React.FC = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       console.warn('Could not send the rider application:', err);
-      setErrors(prev => ({ ...prev, submit: 'Could not send your application. Please check your internet and try again.' }));
+      const e = err as any;
+      if (e?.code === 'duplicate-applicant') {
+        // Somebody used the same e-mail / phone / NID in the meantime: back to step 1 to correct it.
+        const key = e.field === 'nid' ? 'nidNumber' : e.field;
+        setErrors({ [key]: e.message });
+        setCurrentStep(1);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        setErrors(prev => ({ ...prev, submit: e?.message && /NID/.test(e.message) ? e.message : 'Could not send your application. Please check your internet and try again.' }));
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -308,15 +343,35 @@ export const RiderApplyPage: React.FC = () => {
 
                 <div>
                   <label className="block font-bold text-neutral-700 mb-1">
-                    Email Address
+                    Email Address *
                   </label>
                   <input
                     type="email"
+                    required
                     value={applicationDraft.email}
                     onChange={e => update({ email: e.target.value })}
                     placeholder="rider@example.com"
                     className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                   />
+                  {errors.email && <p className="text-rose-600 mt-1">{errors.email}</p>}
+                  <p className="text-neutral-500 mt-1">Your login details are e-mailed here after approval. One e-mail can be used for one application only.</p>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-neutral-700 mb-1">
+                    NID Number *
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={applicationDraft.nidNumber}
+                    onChange={e => update({ nidNumber: e.target.value })}
+                    placeholder="10, 13 or 17 digit NID number"
+                    className="w-full px-3.5 py-2.5 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
+                  />
+                  {errors.nidNumber && <p className="text-rose-600 mt-1">{errors.nidNumber}</p>}
+                  <p className="text-neutral-500 mt-1">One NID can be used for one application only.</p>
                 </div>
 
                 <div>
@@ -615,7 +670,8 @@ export const RiderApplyPage: React.FC = () => {
                   </div>
                   <div><strong>Name:</strong> {applicationDraft.fullName}</div>
                   <div><strong>Phone:</strong> {applicationDraft.phone}</div>
-                  <div><strong>Email:</strong> {applicationDraft.email || 'Not provided'}</div>
+                  <div><strong>Email:</strong> {applicationDraft.email}</div>
+                  <div><strong>NID:</strong> {applicationDraft.nidNumber}</div>
                   <div><strong>Address:</strong> {applicationDraft.address}</div>
                 </div>
 
@@ -715,6 +771,7 @@ export const RiderApplyPage: React.FC = () => {
                 size="md"
                 icon={<ArrowRight className="w-4 h-4" />}
                 onClick={handleNext}
+                loading={checkingStep}
               >
                 Next Step
               </Button>

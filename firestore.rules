@@ -126,20 +126,40 @@ service cloud.firestore {
     match /merchants/{uid} {
       allow get: if (request.auth != null && request.auth.uid == uid) || isOps();
       allow list: if isOps();
-      allow create, update: if isOps();
+      allow create: if isOps();
+      // A restaurant can change ONLY "mustChangePassword", and only switch it OFF (after choosing its own password).
+      allow update: if isOps()
+        || (request.auth != null && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword'])
+            && request.resource.data.mustChangePassword == false);
       allow delete: if isAdmin();
     }
 
     match /riders/{uid} {
+      // Short text fields a rider may edit in their own profile.
+      function riderTextOk(data, key) {
+        return !(key in data) || (data[key] is string && data[key].size() <= 150);
+      }
+      function riderDetailsOk(data) {
+        return riderTextOk(data, 'name') && riderTextOk(data, 'email') && riderTextOk(data, 'vehicleModel')
+          && riderTextOk(data, 'vehicleNumber') && riderTextOk(data, 'address')
+          && riderTextOk(data, 'emergencyName') && riderTextOk(data, 'emergencyRelationship') && riderTextOk(data, 'emergencyPhone');
+      }
       allow get: if (request.auth != null && request.auth.uid == uid) || isOps();
       allow list: if isOps();
       allow create: if isOps();
       allow delete: if isAdmin();
-      // A rider can change ONLY their own online/lastSeen/lat/lng/locAt (live presence + position used to find riders near a restaurant)
-      // and their own profile photo (avatar, a small compressed image).
+      // A rider can change ONLY their own online/lastSeen/lat/lng/locAt (live presence + position used to find riders near a restaurant),
+      // their own profile photo (avatar, a small compressed image) and switch OFF "mustChangePassword" after choosing their own
+      // password (they can never switch it back on: only the admin does that, when issuing a new one-time password).
       allow update: if isOps()
         || (request.auth != null && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['online', 'lastSeen', 'avatar', 'lat', 'lng', 'locAt'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['online', 'lastSeen', 'avatar', 'lat', 'lng', 'locAt', 'mustChangePassword',
+                                                                                  'name', 'email', 'vehicleModel', 'vehicleNumber', 'address',
+                                                                                  'emergencyName', 'emergencyRelationship', 'emergencyPhone'])
+            && riderDetailsOk(request.resource.data)
+            && (!('mustChangePassword' in request.resource.data.diff(resource.data).affectedKeys())
+                || request.resource.data.mustChangePassword == false)
             && (!('avatar' in request.resource.data.diff(resource.data).affectedKeys())
                 || (request.resource.data.avatar is string
                     && request.resource.data.avatar.size() < 200000
@@ -152,15 +172,17 @@ service cloud.firestore {
     // "verified" or "rejected". Only the rider themself and the admin can read them. A rider cannot overwrite
     // documents the admin already verified.
     function isValidKycSubmission(data) {
-      return data.keys().hasOnly(['riderId', 'name', 'nidImage', 'licenseImage', 'drivingLicenseNumber', 'status', 'submittedAt'])
+      return data.keys().hasOnly(['riderId', 'name', 'nidImage', 'nidBackImage', 'licenseImage', 'drivingLicenseNumber', 'status', 'submittedAt'])
         && data.status == 'submitted'
         && data.riderId is string && data.riderId.size() > 0 && data.riderId.size() <= 64
         && data.name is string && data.name.size() <= 150
         && data.drivingLicenseNumber is string && data.drivingLicenseNumber.size() <= 80
         && data.submittedAt is number
-        && data.nidImage is string && data.nidImage.size() < 450000
+        && data.nidImage is string && data.nidImage.size() < 330000
         && data.nidImage.matches('^data:image/(png|jpeg|webp);base64,.*')
-        && data.licenseImage is string && data.licenseImage.size() < 450000
+        && data.nidBackImage is string && data.nidBackImage.size() < 330000
+        && data.nidBackImage.matches('^data:image/(png|jpeg|webp);base64,.*')
+        && data.licenseImage is string && data.licenseImage.size() < 330000
         && (data.licenseImage == '' || data.licenseImage.matches('^data:image/(png|jpeg|webp);base64,.*'));
     }
 
@@ -419,7 +441,7 @@ service cloud.firestore {
     // Only the admin / active staff can read and review (approve / reject) them.
     match /riderApplications/{appId} {
       function validRiderApplication(d) {
-        return d.keys().hasOnly(['id', 'status', 'source', 'submittedAtMs', 'name', 'phone', 'email', 'dateOfBirth',
+        return d.keys().hasOnly(['id', 'status', 'source', 'submittedAtMs', 'name', 'phone', 'email', 'nidNumber', 'dateOfBirth',
                  'address', 'area', 'vehicleType', 'vehicleModel', 'vehicleNumber', 'drivingLicenseNumber', 'serviceArea',
                  'emergencyName', 'emergencyRelationship', 'emergencyPhone', 'nidOrBirthCert', 'availability',
                  'experience', 'hasDrivingLicense'])
@@ -431,12 +453,84 @@ service cloud.firestore {
           && d.vehicleType in ['motorcycle', 'bicycle', 'scooter', 'other']
           && d.serviceArea is list && d.serviceArea.size() <= 10
           && d.get('address', '').size() <= 300
-          && d.get('email', '').size() <= 120
+          && d.email is string && d.email.size() >= 5 && d.email.size() <= 120 && d.email.matches('.+@.+\\..+')
+          && d.get('nidNumber', '').size() <= 40
+          && d.get('nidOrBirthCert', '').size() <= 40
           && d.get('experience', '').size() <= 500;
       }
       allow create: if isValidId(appId) && validRiderApplication(request.resource.data);
       allow read, update: if isOps();
       allow delete: if isAdmin();
+    }
+
+    // ---------- Restaurant (partner) applications ----------
+    // Anyone can SEND an application (create only, status must be "Pending", fields limited in size).
+    // Only the admin / active staff can read and review (approve / reject) them.
+    match /restaurantApplications/{appId} {
+      function validRestaurantApplication(d) {
+        return d.keys().hasOnly(['id', 'status', 'source', 'submittedAtMs', 'restaurantName', 'ownerName', 'phone', 'email',
+                 'area', 'address', 'cuisine', 'category', 'businessType', 'tradeLicenseNumber', 'businessDescription',
+                 'employeeCount', 'yearsInOperation', 'description', 'openingHoursSummary', 'averagePrepTime',
+                 'estimatedDailyOrders', 'hasOwnDelivery', 'notes', 'nidNumber', 'payoutMethod', 'payoutHolder',
+                 'payoutAccount', 'payoutBankName', 'payoutBranch', 'docsCount'])
+          && d.id == appId
+          && d.status == 'Pending'
+          && d.submittedAtMs is number
+          && d.restaurantName is string && d.restaurantName.size() > 0 && d.restaurantName.size() <= 100
+          && d.ownerName is string && d.ownerName.size() > 0 && d.ownerName.size() <= 100
+          && d.phone is string && d.phone.size() >= 5 && d.phone.size() <= 30
+          && d.email is string && d.email.size() >= 5 && d.email.size() <= 120 && d.email.matches('.+@.+\\..+')
+          && d.area is string && d.area.size() <= 60
+          && d.get('address', '').size() <= 300
+          && d.cuisine is list && d.cuisine.size() <= 10
+          && d.get('notes', '').size() <= 500
+          && d.get('nidNumber', '').size() <= 40
+          && d.get('payoutMethod', 'bkash') in ['bkash', 'nagad', 'rocket', 'bank']
+          && d.get('payoutHolder', '').size() <= 100
+          && d.get('payoutAccount', '').size() <= 40
+          && d.get('payoutBankName', '').size() <= 100
+          && d.get('payoutBranch', '').size() <= 100
+          && d.get('businessDescription', '').size() <= 500
+          && d.get('description', '').size() <= 500;
+      }
+      allow create: if isValidId(appId) && validRestaurantApplication(request.resource.data);
+      allow read, update: if isOps();
+      allow delete: if isAdmin();
+    }
+
+    // Photos of a restaurant application (logo, menu, trade license, NID front / back): one document per photo
+    // (each under ~330 KB) so the Firestore 1 MB limit is never hit. Can only be created together with a real
+    // application of the same id; only the admin / staff can read them.
+    match /restaurantApplicationDocs/{docId} {
+      allow create: if request.resource.data.keys().hasOnly(['appId', 'kind', 'image', 'createdAt'])
+        && request.resource.data.kind in ['logo', 'menu', 'tradeLicense', 'nidFront', 'nidBack']
+        && docId == request.resource.data.appId + '__' + request.resource.data.kind
+        && request.resource.data.image is string
+        && request.resource.data.image.size() < 330000
+        && request.resource.data.image.matches('^data:image/(png|jpeg|webp);base64,.*')
+        && existsAfter(/databases/$(database)/documents/restaurantApplications/$(request.resource.data.appId));
+      allow read: if isOps();
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- One person = one rider application ----------
+    // Document id = field + SHA-256 of the e-mail / phone / NID number (nothing readable is stored). A key can only be
+    // CREATED together with its application and never changed, so a second application with the same value is refused.
+    // Anyone may check whether a key exists (get) but nobody can list them. Admin can delete (rejected application).
+    match /riderIdentity/{key} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isOps()
+        || (request.resource.data.keys().hasOnly(['appId', 'field', 'createdAt'])
+            && request.resource.data.field in ['email', 'phone', 'nid']
+            && request.resource.data.appId is string
+            && request.resource.data.createdAt is number
+            && key.matches('^(email|phone|nid)_[0-9a-f]{64}$')
+            && key.matches('^' + request.resource.data.field + '_.*')
+            && existsAfter(/databases/$(database)/documents/riderApplications/$(request.resource.data.appId)));
+      allow update: if false;
+      allow delete: if isOps();
     }
 
     // ---------- Rider earnings (one document per delivered order) ----------
@@ -737,6 +831,31 @@ service cloud.firestore {
     }
 
     // Admin/staff queue a message here; push-worker (Admin SDK) sends it and updates the status.
+    // Outgoing e-mail queue (welcome e-mail with the rider's login). Only admin/staff may queue or read it;
+    // push-worker/mail-worker.js (Admin SDK) sends it and then erases the password field.
+    match /mailQueue/{id} {
+      allow create: if isOps()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.type in ['rider-welcome', 'restaurant-welcome']
+        && request.resource.data.to is string && request.resource.data.to.size() <= 120
+        && request.resource.data.password is string && request.resource.data.password.size() <= 64;
+      allow read: if isOps();
+      allow update, delete: if false;
+    }
+
+    // "Forgot password" requests from the rider / restaurant portals. Anyone can leave one (create only, small and
+    // strictly shaped); nobody can read, change or delete them from a browser. push-worker/mail-worker.js (Admin SDK)
+    // processes them, e-mails a new one-time password and deletes the request.
+    match /passwordResetRequests/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['role', 'identifier', 'status', 'createdAt'])
+        && request.resource.data.role in ['partner', 'rider']
+        && request.resource.data.identifier is string
+        && request.resource.data.identifier.size() >= 3 && request.resource.data.identifier.size() <= 60
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is number;
+      allow read, update, delete: if false;
+    }
+
     match /pushBroadcasts/{id} {
       allow create: if isOps() && request.resource.data.status == 'pending';
       allow read: if isOps();

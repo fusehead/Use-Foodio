@@ -94,7 +94,7 @@ export const CategoryPage: React.FC = () => {
 
           {categoryMeta && (
             <div className="hidden md:block absolute right-8 top-1/2 -translate-y-1/2 w-48 h-48 rounded-2xl overflow-hidden shadow-2xl border-2 border-white/10 opacity-90">
-              <img
+              <img loading="lazy" decoding="async"
                 src={categoryMeta.image}
                 alt={categoryMeta.name}
                 className="w-full h-full object-cover"

@@ -30,6 +30,20 @@
   background: #a1a1aa;
 }
 
+
+/* ---------- Phones / tablets (website + app): no auto-zoom ---------- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* a quick double tap on a button / link must not zoom the page */
+button, a, summary, label, select, [role="button"] { touch-action: manipulation; }
+/* iPhone Safari (and some Android browsers) zoom the whole page when a field smaller than 16px gets focus */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* ---------- Android app (Capacitor) look & feel ---------- */
 :root {
   --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));

@@ -13,7 +13,7 @@ interface RiderAvatarProps {
  */
 export const RiderAvatar: React.FC<RiderAvatarProps> = ({ src, name, className = 'w-10 h-10 rounded-full', textClassName = 'text-sm bg-neutral-200 text-neutral-600' }) => {
   if (src) {
-    return <img src={src} alt={name || 'Rider'} className={`${className} object-cover shrink-0`} />;
+    return <img loading="lazy" decoding="async" src={src} alt={name || 'Rider'} className={`${className} object-cover shrink-0`} />;
   }
   const letter = (name || '').trim().charAt(0).toUpperCase() || 'R';
   return (

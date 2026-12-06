@@ -26,7 +26,7 @@ const DocPicker: React.FC<PickerProps> = ({ label, hint, icon, value, onPick, bu
         </div>
       </div>
       {value ? (
-        <img src={value} alt={label} className="w-full max-h-56 object-contain rounded-xl border border-neutral-200 bg-neutral-50" />
+        <img loading="lazy" decoding="async" src={value} alt={label} className="w-full max-h-56 object-contain rounded-xl border border-neutral-200 bg-neutral-50" />
       ) : null}
       <input
         ref={ref}
@@ -65,6 +65,7 @@ export const RiderKycGate: React.FC = () => {
 
   const [avatar, setAvatar] = useState<string>(profile.avatar || '');
   const [nid, setNid] = useState<string>('');
+  const [nidBack, setNidBack] = useState<string>('');
   const [license, setLicense] = useState<string>('');
   const [licenseNo, setLicenseNo] = useState<string>(kyc?.drivingLicenseNumber || profile.drivingLicenseNumber || '');
   const [busyKey, setBusyKey] = useState<string>('');
@@ -72,12 +73,13 @@ export const RiderKycGate: React.FC = () => {
   const [error, setError] = useState<string>('');
   const avatarRef = useRef<HTMLInputElement>(null);
 
-  const pick = async (key: 'avatar' | 'nid' | 'license', file: File) => {
+  const pick = async (key: 'avatar' | 'nid' | 'nidBack' | 'license', file: File) => {
     setError('');
     setBusyKey(key);
     try {
       if (key === 'avatar') setAvatar(await prepareAvatar(file));
       else if (key === 'nid') setNid(await prepareDocumentPhoto(file));
+      else if (key === 'nidBack') setNidBack(await prepareDocumentPhoto(file));
       else setLicense(await prepareDocumentPhoto(file));
     } catch (e: any) {
       setError(e?.message || 'Could not use this photo.');
@@ -90,7 +92,8 @@ export const RiderKycGate: React.FC = () => {
     e.preventDefault();
     setError('');
     if (!avatar) return setError('Please add your own profile photo.');
-    if (!nid) return setError('Please upload a photo of your NID card.');
+    if (!nid) return setError('Please upload a photo of the FRONT side of your NID card.');
+    if (!nidBack) return setError('Please upload a photo of the BACK side of your NID card.');
     if (needsLicense && !license) return setError('Please upload a photo of your driving licence.');
     if (needsLicense && !licenseNo.trim()) return setError('Please type your driving licence number.');
     setSaving(true);
@@ -98,6 +101,7 @@ export const RiderKycGate: React.FC = () => {
       if (avatar !== profile.avatar) await setOwnAvatar(avatar);
       await submitKyc({
         nidImage: nid,
+        nidBackImage: nidBack,
         licenseImage: needsLicense ? license : '',
         drivingLicenseNumber: needsLicense ? licenseNo : '',
       });
@@ -128,7 +132,7 @@ export const RiderKycGate: React.FC = () => {
           </div>
           <h1 className="text-xl font-extrabold text-neutral-900">Welcome{profile.name ? `, ${profile.name.split(' ')[0]}` : ''}!</h1>
           <p className="text-xs text-neutral-500">
-            Before you start, upload your own photo and a clear photo of your NID. Riders with a motorcycle or scooter also upload their driving licence. Our team will check them and mark your account as
+            Before you start, upload your own photo and clear photos of the front and back of your NID. Riders with a motorcycle or scooter also upload their driving licence. Our team will check them and mark your account as
             Verified.
           </p>
         </div>
@@ -177,12 +181,21 @@ export const RiderKycGate: React.FC = () => {
           </div>
 
           <DocPicker
-            label="National ID Card (NID)"
-            hint="Clear photo of the front side"
+            label="NID Card — Front side"
+            hint="Clear photo of the FRONT of your National ID card (the side with your photo)"
             icon={<FileText className="w-5 h-5" />}
             value={nid}
             busy={busyKey === 'nid'}
             onPick={f => pick('nid', f)}
+          />
+
+          <DocPicker
+            label="NID Card — Back side"
+            hint="Clear photo of the BACK of your National ID card"
+            icon={<FileText className="w-5 h-5" />}
+            value={nidBack}
+            busy={busyKey === 'nidBack'}
+            onPick={f => pick('nidBack', f)}
           />
 
           {needsLicense && (

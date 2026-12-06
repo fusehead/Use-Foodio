@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CartItem, MenuItem, MenuItemVariant, Restaurant } from '../types';
 import { getStoredRestaurants } from '../services/restaurantStorage';
+import { trackEvent } from '../services/analytics';
 
 interface CartContextType {
   cartItems: CartItem[];
@@ -95,6 +96,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setConflictItem({ item, restaurant, quantity });
       return false;
     }
+
+    trackEvent('add_to_cart', {
+      currency: 'BDT',
+      value: item.price * quantity,
+      items: [{ item_id: item.id, item_name: item.name, price: item.price, quantity }],
+      restaurant_id: targetRestaurantId,
+    });
 
     setCartItems(prev => {
       const existingIndex = prev.findIndex(ci => ci.item.id === item.id);

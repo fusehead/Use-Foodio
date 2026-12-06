@@ -159,7 +159,7 @@ export const PartnerLandingPage: React.FC = () => {
               <div className="relative mx-auto max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-neutral-200/90 space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
                   <div className="flex items-center gap-2.5">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src="https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=100&q=80"
                       alt=""
                       className="w-10 h-10 rounded-xl object-cover border"

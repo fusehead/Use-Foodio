@@ -112,9 +112,9 @@ export const PartnerEditMenuItemPage: React.FC = () => {
           <span>Back to Menu List</span>
         </Link>
 
-        <div className="bg-white rounded-3xl p-6 sm:p-10 border border-neutral-200/90 shadow-sm space-y-6">
+        <div className="bg-white rounded-3xl p-5 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-6">
           <div>
-            <h1 className="text-2xl font-extrabold text-[#111418] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
               Edit Food Item
             </h1>
             <p className="text-xs text-neutral-500 mt-1">

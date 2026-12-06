@@ -25,17 +25,21 @@ export const PartnerModal: React.FC<PartnerModalProps> = ({ isOpen, onClose }) =
 
   const [loading, setLoading] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.restaurantName || !formData.ownerName || !formData.phone) return;
 
     setLoading(true);
+    setError('');
     try {
       const res = await FoodioAPI.submitPartnerApplication(formData);
       if (res.success && res.data) {
         setSubmittedRef(res.data.referenceId);
       }
+    } catch (err: any) {
+      setError(err?.message || 'Could not send your application. Please check your internet and try again.');
     } finally {
       setLoading(false);
     }
@@ -171,6 +175,7 @@ export const PartnerModal: React.FC<PartnerModalProps> = ({ isOpen, onClose }) =
                 <Mail className="w-4 h-4 text-neutral-400 absolute left-3 top-3" />
                 <input
                   type="email"
+                  required
                   placeholder="contact@restaurant.com"
                   value={formData.email}
                   onChange={e => setFormData({ ...formData, email: e.target.value })}
@@ -249,6 +254,10 @@ export const PartnerModal: React.FC<PartnerModalProps> = ({ isOpen, onClose }) =
               className="w-full px-3 py-2 text-sm border border-neutral-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF3B14] focus:border-transparent"
             />
           </div>
+
+          {error && (
+            <p className="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">{error}</p>
+          )}
 
           <div className="pt-2 flex items-center justify-end gap-3">
             <Button type="button" variant="outline" size="md" onClick={handleReset}>

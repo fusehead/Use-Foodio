@@ -37,7 +37,7 @@ export const DishImageUpload: React.FC<DishImageUploadProps> = ({ value, onChang
       <div className="flex items-start gap-3">
         <div className="w-24 h-24 rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center shrink-0">
           {value ? (
-            <img src={value} alt="Dish preview" className="w-full h-full object-cover" />
+            <img loading="lazy" decoding="async" src={value} alt="Dish preview" className="w-full h-full object-cover" />
           ) : (
             <ImageIcon className="w-6 h-6 text-neutral-300" />
           )}

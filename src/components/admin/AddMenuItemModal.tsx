@@ -339,7 +339,7 @@ export const AddMenuItemModal: React.FC<AddMenuItemModalProps> = ({
 
             <div className="flex items-center gap-3">
               <div className="relative w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-neutral-700 bg-neutral-900">
-                <img src={image} alt="Dish preview" className="w-full h-full object-cover" />
+                <img loading="lazy" decoding="async" src={image} alt="Dish preview" className="w-full h-full object-cover" />
               </div>
 
               <div className="flex-1 space-y-1">
@@ -397,7 +397,7 @@ export const AddMenuItemModal: React.FC<AddMenuItemModalProps> = ({
                         : 'border-neutral-800 opacity-60 hover:opacity-100'
                     }`}
                   >
-                    <img src={p.url} alt={p.name} className="w-full h-10 object-cover" />
+                    <img loading="lazy" decoding="async" src={p.url} alt={p.name} className="w-full h-10 object-cover" />
                     <div className="text-[8px] p-0.5 bg-black/90 text-white truncate text-center font-bold">
                       {p.name}
                     </div>

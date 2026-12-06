@@ -115,7 +115,7 @@ export const PartnerOrderDetailsPage: React.FC = () => {
         </div>
 
         {/* Order Header Summary */}
-        <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-xl sm:text-2xl font-extrabold font-mono text-neutral-900">
@@ -166,7 +166,7 @@ export const PartnerOrderDetailsPage: React.FC = () => {
         </div>
 
         {/* ================= ORDER STATUS TIMELINE (SECTION 22) ================= */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/90 shadow-xs space-y-4">
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
           <h3 className="font-extrabold text-sm text-neutral-900 border-b border-neutral-100 pb-3">
             Kitchen Workflow Timeline
           </h3>
@@ -220,7 +220,7 @@ export const PartnerOrderDetailsPage: React.FC = () => {
 
         {/* Customer & Delivery Address Card (Masked) */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-3">
+          <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-3">
             <h3 className="font-bold text-xs text-neutral-400 uppercase tracking-wider">
               Customer Information
             </h3>
@@ -240,7 +240,7 @@ export const PartnerOrderDetailsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-3">
+          <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-3">
             <h3 className="font-bold text-xs text-neutral-400 uppercase tracking-wider">
               Delivery Address & Notes
             </h3>
@@ -259,7 +259,7 @@ export const PartnerOrderDetailsPage: React.FC = () => {
         </div>
 
         {/* Ordered Dishes Table */}
-        <div className="bg-white rounded-3xl p-6 border border-neutral-200/90 shadow-xs space-y-4">
+        <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
           <h3 className="font-extrabold text-sm text-neutral-900 border-b border-neutral-100 pb-3">
             Ordered Dishes ({order.items.length})
           </h3>
@@ -268,7 +268,7 @@ export const PartnerOrderDetailsPage: React.FC = () => {
             {order.items.map(it => (
               <div key={it.id} className="py-3 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={it.image}
                     alt=""
                     className="w-12 h-12 rounded-xl object-cover border border-neutral-200 shrink-0"

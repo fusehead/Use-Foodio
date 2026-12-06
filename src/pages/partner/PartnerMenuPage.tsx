@@ -80,7 +80,7 @@ export const PartnerMenuPage: React.FC = () => {
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
               Your Menu
             </h1>
             <p className="text-xs sm:text-sm text-neutral-500 mt-1">
@@ -108,7 +108,7 @@ export const PartnerMenuPage: React.FC = () => {
         </div>
 
         {/* Filters & Search */}
-        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-neutral-200/90 shadow-xs space-y-4">
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
           {/* Categories Tab Pill Bar */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-bold scrollbar-none">
             <button
@@ -167,7 +167,7 @@ export const PartnerMenuPage: React.FC = () => {
 
         {/* Menu Items Table / Cards */}
         {filteredItems.length > 0 ? (
-          <div className="bg-white rounded-3xl border border-neutral-200/90 shadow-xs overflow-hidden">
+          <div className="bg-white rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] overflow-hidden">
             {/* Desktop Table View */}
             <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -191,7 +191,7 @@ export const PartnerMenuPage: React.FC = () => {
                     >
                       <td className="py-4 px-6">
                         <div className="flex items-center gap-3">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={item.image}
                             alt=""
                             className="w-12 h-12 rounded-xl object-cover border border-neutral-200 shrink-0"
@@ -290,7 +290,7 @@ export const PartnerMenuPage: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-start gap-3">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={item.image}
                       alt=""
                       className="w-16 h-16 rounded-2xl object-cover border border-neutral-200 shrink-0"

@@ -326,7 +326,7 @@ export const AdminRidersPage: React.FC = () => {
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
                           {rider.avatar ? (
-                            <img src={rider.avatar} alt={rider.name} className="w-9 h-9 rounded-full object-cover border border-neutral-700 shrink-0" />
+                            <img loading="lazy" decoding="async" src={rider.avatar} alt={rider.name} className="w-9 h-9 rounded-full object-cover border border-neutral-700 shrink-0" />
                           ) : (
                             <div className="w-9 h-9 rounded-full bg-neutral-800 border border-neutral-700 text-neutral-300 flex items-center justify-center font-bold shrink-0">
                               {(rider.name || 'R').trim().charAt(0).toUpperCase()}
@@ -407,15 +407,15 @@ export const AdminRidersPage: React.FC = () => {
               <h3 className="text-base font-black text-white">Rider login created</h3>
             </div>
             <p className="text-xs text-neutral-400">
-              {createdCreds.name} can sign in now. Give these details to the rider. The password cannot be viewed again later
-              (you can set a new one from the Riders list).
+              {createdCreds.name} can sign in now. Give these details to the rider. This is a one-time password: the rider must set
+              their own new password at the first sign-in. It cannot be viewed again later (you can issue a new one from the Riders list).
             </p>
             <div className="space-y-2 text-xs font-mono">
               {[
                 ['Login page', `${window.location.origin}/rider/login`],
                 ['Rider ID', createdCreds.id],
                 ['or Phone', createdCreds.phone],
-                ['Password', createdCreds.password],
+                ['One-time password', createdCreds.password],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800">
                   <span className="text-neutral-500 font-sans font-semibold">{label}</span>

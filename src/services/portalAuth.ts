@@ -61,6 +61,8 @@ export interface MerchantProfile {
   ownerName: string;
   phone: string;
   email: string; // contact e-mail (not used to sign in)
+  /** true while the restaurant still uses the one-time password from the welcome / reset e-mail: they must set their own first. */
+  mustChangePassword?: boolean;
   authEmail: string;
   authVersion: number;
   status: 'Active' | 'Suspended';
@@ -77,6 +79,15 @@ export interface RiderProfile {
   vehicleNumber: string;
   area: string;
   avatar?: string; // the rider's own profile photo (data URL), uploaded from the rider portal
+  // Details the rider gave on the application / edits in their own profile (shown to the admin too)
+  email?: string;
+  vehicleModel?: string;
+  address?: string;
+  emergencyName?: string;
+  emergencyRelationship?: string;
+  emergencyPhone?: string;
+  /** true while the rider still uses the one-time password from the admin / welcome e-mail: they must set their own first. */
+  mustChangePassword?: boolean;
   authEmail: string;
   authVersion: number;
   status: 'Active' | 'Suspended';
@@ -243,6 +254,29 @@ export async function listMerchants(): Promise<MerchantProfile[]> {
   return snap.docs.map(d => ({ ...(d.data() as any), uid: d.id } as MerchantProfile));
 }
 
+/** The profile fields a rider may edit themselves (must match firestore.rules). The phone / Rider ID stay admin-only. */
+export interface RiderEditableDetails {
+  name?: string;
+  email?: string;
+  vehicleModel?: string;
+  vehicleNumber?: string;
+  address?: string;
+  emergencyName?: string;
+  emergencyRelationship?: string;
+  emergencyPhone?: string;
+}
+
+/** Rider app: save the rider's own profile edits to the cloud, so the admin panel shows them too. */
+export async function saveOwnRiderDetails(uid: string, details: RiderEditableDetails): Promise<void> {
+  const clean: Record<string, string> = {};
+  (Object.keys(details) as (keyof RiderEditableDetails)[]).forEach(k => {
+    const v = details[k];
+    if (typeof v === 'string') clean[k] = v.trim().slice(0, 150);
+  });
+  if (Object.keys(clean).length === 0) return;
+  await setDoc(doc(db, RIDERS_COLLECTION, uid), clean, { merge: true });
+}
+
 /** Rider app: publish live presence (online + last-seen time) on the rider's own profile. */
 export async function setRiderPresence(uid: string, online: boolean): Promise<void> {
   await setDoc(doc(db, RIDERS_COLLECTION, uid), { online, lastSeen: Date.now() }, { merge: true });
@@ -295,7 +329,8 @@ export async function provisionMerchant(input: MerchantInput & { password: strin
   }
   assertPassword(password);
   const { uid, authEmail, authVersion } = await createAuthUserWithVersion('partner', data.restaurantId, 1, password);
-  const profile: MerchantProfile = { ...data, uid, authEmail, authVersion, createdAt: todayLabel() };
+  // The password the admin / e-mail gives out is ONE-TIME: the restaurant must choose its own at the first sign-in.
+  const profile: MerchantProfile = { ...data, uid, authEmail, authVersion, mustChangePassword: true, createdAt: todayLabel() };
   const { uid: _u, ...toSave } = profile;
   await setDoc(doc(db, MERCHANTS_COLLECTION, uid), toSave);
   await writeLoginKeys('partner', profile);
@@ -314,7 +349,8 @@ export async function provisionRider(input: RiderInput & { password: string }): 
   }
   assertPassword(password);
   const { uid, authEmail, authVersion } = await createAuthUserWithVersion('rider', data.riderId, 1, password);
-  const profile: RiderProfile = { ...data, uid, authEmail, authVersion, createdAt: todayLabel() };
+  // The password the admin / e-mail gives out is ONE-TIME: the rider must choose their own at the first sign-in.
+  const profile: RiderProfile = { ...data, uid, authEmail, authVersion, mustChangePassword: true, createdAt: todayLabel() };
   const { uid: _u, ...toSave } = profile;
   await setDoc(doc(db, RIDERS_COLLECTION, uid), toSave);
   await writeLoginKeys('rider', profile);
@@ -330,6 +366,8 @@ export async function setPortalPassword<T extends PortalProfile>(role: PortalRol
   const baseId = role === 'partner' ? (profile as MerchantProfile).restaurantId : (profile as RiderProfile).riderId;
   const { uid, authEmail, authVersion } = await createAuthUserWithVersion(role, baseId, (profile.authVersion || 1) + 1, newPassword);
   const next = { ...profile, uid, authEmail, authVersion } as T;
+  // An admin-set password is a one-time password too: the rider / restaurant chooses their own at the next sign-in.
+  (next as any).mustChangePassword = true;
   const { uid: _u, ...toSave } = next as any;
   await setDoc(doc(db, collectionFor(role), uid), toSave);
   await writeLoginKeys(role, next);
@@ -413,30 +451,125 @@ export async function portalSignOut(role: PortalRole): Promise<void> {
   }
 }
 
-/** Calls back with the signed-in portal profile (or null) now and whenever the session changes. */
+/** Errors that only mean "could not reach the server right now" (bad / no network) - NOT "this account is not allowed". */
+function isTransientError(e: any): boolean {
+  const code = String(e?.code || '');
+  const msg = String(e?.message || '').toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'resource-exhausted' ||
+    code === 'cancelled' ||
+    code === 'aborted' ||
+    code === 'failed-precondition' ||
+    code === 'auth/network-request-failed' ||
+    msg.includes('offline') ||
+    msg.includes('network') ||
+    msg.includes('timeout')
+  );
+}
+
+/**
+ * Calls back with the signed-in portal profile (or null) now and whenever the session changes.
+ * IMPORTANT: a slow / missing internet connection when the page loads must NOT sign the person out. If the profile
+ * cannot be read because of the network, it is retried (and again when the phone comes back online) and the callback
+ * is NOT called in the meantime, so the screen simply stays as it is. null is sent only when the account really is
+ * not allowed in (no profile, suspended, signed out, or another kind of account).
+ */
 export function subscribePortalSession(role: PortalRole, cb: (profile: PortalProfile | null) => void): () => void {
-  return onAuthStateChanged(auth, async fbUser => {
+  let cancelled = false;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let onlineHandler: (() => void) | null = null;
+
+  const clearRetry = () => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    if (onlineHandler) window.removeEventListener('online', onlineHandler);
+    onlineHandler = null;
+  };
+
+  const load = async (fbUser: FbUser, attempt: number) => {
+    try {
+      const profile = await loadPortalProfile(role, fbUser.uid);
+      if (cancelled || auth.currentUser?.uid !== fbUser.uid) return;
+      clearRetry();
+      // Same rule as signing in: only a Suspended account is kept out. (Requiring exactly 'Active' here signed riders out on
+      // every refresh when their profile had no / a different status value, although the login itself had let them in.)
+      if (!profile || profile.status === 'Suspended') console.warn('[Foodio] Session closed:', !profile ? 'no ' + role + ' profile found' : 'account suspended');
+      cb(profile && profile.status !== 'Suspended' ? profile : null);
+    } catch (e) {
+      if (cancelled || auth.currentUser?.uid !== fbUser.uid) return;
+      if (!isTransientError(e) && attempt >= 2) {
+        // A real refusal (e.g. permission-denied) that repeats: sign the screen out.
+        console.warn('[Foodio] Session closed: profile could not be read:', (e as any)?.code || e);
+        clearRetry();
+        cb(null);
+        return;
+      }
+      // Network trouble (or a first odd failure): keep the session, try again soon and when the phone is back online.
+      const delay = Math.min(30000, 1500 * Math.pow(2, Math.min(attempt, 4)));
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => load(fbUser, attempt + 1), delay);
+      if (!onlineHandler && typeof window !== 'undefined') {
+        onlineHandler = () => load(fbUser, 0);
+        window.addEventListener('online', onlineHandler);
+      }
+    }
+  };
+
+  const unsubAuth = onAuthStateChanged(auth, fbUser => {
+    clearRetry();
     if (!fbUser || portalRoleOfUser(fbUser) !== role) {
       cb(null);
       return;
     }
-    try {
-      const profile = await loadPortalProfile(role, fbUser.uid);
-      cb(profile && profile.status === 'Active' ? profile : null);
-    } catch {
-      cb(null);
-    }
+    load(fbUser, 0);
   });
+
+  return () => {
+    cancelled = true;
+    clearRetry();
+    unsubAuth();
+  };
 }
 
-/** Partner / rider changes their OWN password. */
+/** A rider / restaurant finished choosing their own password: the "must change" flag is switched off (allowed by firestore.rules). */
+async function clearMustChangePassword(role: PortalRole, uid: string): Promise<void> {
+  await setDoc(doc(db, collectionFor(role), uid), { mustChangePassword: false }, { merge: true });
+}
+
+/** Partner / rider changes their OWN password (asks for the current one). */
 export async function changeOwnPortalPassword(currentPassword: string, newPassword: string): Promise<void> {
   const user = auth.currentUser;
   if (!user || !portalRoleOfUser(user) || !user.email) throw new Error('Not signed in.');
   assertPassword(newPassword);
+  if (newPassword === currentPassword) {
+    throw new Error('The new password must be different from the current one.');
+  }
   await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPassword));
   await updatePassword(user, newPassword);
+  await clearMustChangePassword(portalRoleOfUser(user) as PortalRole, user.uid).catch(() => {});
 }
+
+/**
+ * Rider / restaurant, right after signing in with the one-time password: choose the real password.
+ * The one-time password is not asked again (they have just typed it to sign in). If Firebase still wants a fresh
+ * sign-in (page was reloaded a while ago) the caller passes the one-time password as `currentPassword`.
+ */
+export async function setFirstPortalPassword(role: PortalRole, newPassword: string, currentPassword?: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || portalRoleOfUser(user) !== role || !user.email) throw new Error('Not signed in.');
+  assertPassword(newPassword);
+  if (currentPassword && newPassword === currentPassword) {
+    throw new Error('Your new password must be different from the one-time password.');
+  }
+  if (currentPassword) await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPassword));
+  await updatePassword(user, newPassword);
+  await clearMustChangePassword(role, user.uid);
+}
+
+export const setFirstRiderPassword = (newPassword: string, currentPassword?: string) =>
+  setFirstPortalPassword('rider', newPassword, currentPassword);
 
 // ------------------------------------------------------------------ one-time migration of old browser accounts
 

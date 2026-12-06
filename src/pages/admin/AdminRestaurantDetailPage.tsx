@@ -156,7 +156,7 @@ export const AdminRestaurantDetailPage: React.FC = () => {
         <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
             <div className="flex flex-col items-center gap-2 shrink-0">
-              <img
+              <img loading="lazy" decoding="async"
                 src={restaurant.logo || restaurant.image}
                 alt={restaurant.name}
                 className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-2 border-neutral-700 shadow-xl bg-white"
@@ -367,7 +367,7 @@ export const AdminRestaurantDetailPage: React.FC = () => {
                   className="bg-neutral-950 border border-neutral-800/90 rounded-2xl p-4 flex flex-col justify-between hover:border-neutral-700 transition-all group"
                 >
                   <div className="flex gap-3">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={item.image}
                       alt={item.name}
                       className="w-18 h-18 rounded-xl object-cover shrink-0 border border-neutral-800"

@@ -25,7 +25,8 @@ export interface RiderKyc {
   uid: string; // Firebase uid of the rider (= document id)
   riderId: string; // e.g. RIDER-101
   name: string;
-  nidImage: string; // data URL (jpeg)
+  nidImage: string; // NID FRONT side, data URL (jpeg)
+  nidBackImage?: string; // NID BACK side, data URL (jpeg); missing on documents uploaded before the back side was required
   licenseImage: string; // data URL (jpeg); '' when the rider has no motor vehicle (licence not required)
   drivingLicenseNumber: string; // '' when not required
   status: RiderKycStatus;
@@ -50,13 +51,22 @@ export async function prepareAvatar(file: File): Promise<string> {
   return r.dataUrl;
 }
 
-/** Readable document photo (about 80-200 KB). */
+/**
+ * Readable document photo. Each rider sends up to 3 photos (NID front, NID back, driving licence) that all live in ONE
+ * Firestore document (max 1 MB), so every photo is kept under about 240 KB.
+ */
 export async function prepareDocumentPhoto(file: File): Promise<string> {
   assertImage(file);
-  let r = await compressImageFile(file, 1100, 1100, 0.72);
-  if (r.sizeKb > 280) r = await compressImageFile(file, 900, 900, 0.6);
-  if (r.sizeKb > 320) throw new Error('This photo is too detailed. Please take a clearer, closer photo and try again.');
-  return r.dataUrl;
+  const tiers: [number, number, number][] = [
+    [1100, 0.72, 200],
+    [900, 0.6, 225],
+    [800, 0.5, 240],
+  ];
+  for (const [size, quality, maxKb] of tiers) {
+    const r = await compressImageFile(file, size, size, quality);
+    if (r.sizeKb <= maxKb) return r.dataUrl;
+  }
+  throw new Error('This photo is too detailed. Please take a clearer, closer photo and try again.');
 }
 
 // ----------------------------------------------------------------- rider side
@@ -82,13 +92,14 @@ export function subscribeOwnKyc(uid: string, cb: (k: RiderKyc | null) => void): 
 /** Rider: send (or re-send after a rejection) the documents for admin review. */
 export async function submitRiderKyc(
   uid: string,
-  data: { riderId: string; name: string; nidImage: string; licenseImage: string; drivingLicenseNumber: string }
+  data: { riderId: string; name: string; nidImage: string; nidBackImage: string; licenseImage: string; drivingLicenseNumber: string }
 ): Promise<void> {
   // Full replace (no merge) so a previous rejection reason is cleared and status is always "submitted".
   await setDoc(doc(db, RIDER_KYC_COLLECTION, uid), {
     riderId: data.riderId,
     name: data.name,
     nidImage: data.nidImage,
+    nidBackImage: data.nidBackImage,
     licenseImage: data.licenseImage || '',
     drivingLicenseNumber: (data.drivingLicenseNumber || '').trim(),
     status: 'submitted',

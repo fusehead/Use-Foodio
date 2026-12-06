@@ -35,3 +35,16 @@ pm2 start order-guard.js --name foodio-guard && pm2 save
   (careful: a restaurant that changed a price a minute ago would also be cancelled; the customer app now refreshes old prices
   before ordering, so this is rare).
 - If it is not running, orders still work; they just are not checked until it starts (it checks every waiting order on start).
+
+## Welcome e-mail to new riders - `mail-worker.js`
+When the admin approves a rider application that has an e-mail address, the admin panel queues a document in Firestore `mailQueue`.
+This worker e-mails the rider a welcome message with the **Rider ID, phone and one-time password**, then erases the password from the document.
+```
+cd push-worker
+npm install
+export SMTP_HOST=smtp-relay.brevo.com SMTP_PORT=587 SMTP_USER=... SMTP_PASS=... MAIL_FROM="Foodio <no-reply@usefoodio.com>"
+node mail-worker.js
+```
+Keep it running with pm2 (put the variables in an ecosystem file or `pm2 start mail-worker.js --name foodio-mail --update-env` after exporting them):
+`pm2 start mail-worker.js --name foodio-mail && pm2 save`
+Publish the new `firestore.rules` first (it adds the `mailQueue` rule). If the worker is not running, e-mails simply wait and are sent when it starts.

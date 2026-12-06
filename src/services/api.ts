@@ -1,4 +1,5 @@
 import { submitQuickRiderApplication } from './riderApplications';
+import { submitQuickRestaurantApplication } from './restaurantApplications';
 import {
   Category,
   Restaurant,
@@ -284,6 +285,19 @@ export const FoodioAPI = {
       // storage unavailable
     }
 
+    // Google Analytics: a real order reached the restaurant
+    import('./analytics').then(m =>
+      m.trackEvent('purchase', {
+        transaction_id: orderId,
+        currency: 'BDT',
+        value: payload.total,
+        shipping: payload.deliveryFee,
+        coupon: (payload as any).promoCode || undefined,
+        payment_type: payload.paymentMethod || 'cod',
+        restaurant_id: payload.restaurantId,
+      })
+    ).catch(() => {});
+
     // Broadcast event for Admin and Partner real-time reception
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('foodio_new_order_placed', { detail: order }));
@@ -298,8 +312,8 @@ export const FoodioAPI = {
 
   // POST /partner-application
   async submitPartnerApplication(payload: PartnerApplication): Promise<ApiResponse<{ referenceId: string }>> {
-    await new Promise(resolve => setTimeout(resolve, 600));
-    const ref = `FOODIO-PARTNER-${Date.now().toString().slice(-5)}`;
+    // Saved in Firestore (restaurantApplications) so the admin panel really receives it.
+    const ref = await submitQuickRestaurantApplication(payload);
     return {
       success: true,
       data: { referenceId: ref },

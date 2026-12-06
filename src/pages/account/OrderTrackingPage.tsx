@@ -234,7 +234,7 @@ const RiderCard: React.FC<{ order: Order; stage: number; unread: number; onChat:
       </div>
       <div className="flex items-center gap-3.5">
         {rider.photo && rider.photo.startsWith('data:image/') ? (
-          <img src={rider.photo} alt={rider.name} className="w-14 h-14 rounded-2xl object-cover border border-neutral-100 shrink-0" />
+          <img loading="lazy" decoding="async" src={rider.photo} alt={rider.name} className="w-14 h-14 rounded-2xl object-cover border border-neutral-100 shrink-0" />
         ) : (
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-100 to-orange-50 text-[#FF3B14] flex items-center justify-center font-black text-xl shrink-0">
             {(rider.name || 'R').trim().charAt(0).toUpperCase()}

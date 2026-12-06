@@ -64,16 +64,16 @@ export const PartnerDeliveryPage: React.FC = () => {
         </Link>
 
         {storedRestaurant && (
-          <div className="bg-white rounded-3xl p-6 sm:p-10 border border-neutral-200/90 shadow-sm space-y-3">
+          <div className="bg-white rounded-3xl p-5 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-3">
             <h2 className="text-lg font-extrabold text-[#111418]">Your restaurant's exact location</h2>
             <p className="text-xs text-neutral-500">Move the pin onto your shop. Customers' delivery range and nearby riders are worked out from it.</p>
             <RestaurantPinEditor restaurant={storedRestaurant} />
           </div>
         )}
 
-        <div className="bg-white rounded-3xl p-6 sm:p-10 border border-neutral-200/90 shadow-sm space-y-6">
+        <div className="bg-white rounded-3xl p-5 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-6">
           <div>
-            <h1 className="text-2xl font-extrabold text-[#111418] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
               Delivery & Order Fulfillment
             </h1>
             <p className="text-xs text-neutral-500 mt-1">

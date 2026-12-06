@@ -98,7 +98,7 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({ restaurant, onCl
         <div>
           {/* Logo & Title */}
           <div className="flex items-start gap-3">
-            <img
+            <img loading="lazy" decoding="async"
               src={restaurant.logo || restaurant.image}
               alt=""
               className="w-9 h-9 rounded-xl object-cover border border-neutral-100 shadow-xs shrink-0 mt-0.5"

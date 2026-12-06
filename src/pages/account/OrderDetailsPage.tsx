@@ -186,7 +186,7 @@ export const OrderDetailsPage: React.FC = () => {
               {order.items.map(ci => (
                 <div key={ci.item.id} className="py-3 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3 min-w-0">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={ci.item.image}
                       alt={ci.item.name}
                       className="w-14 h-14 rounded-2xl object-cover bg-neutral-100 shrink-0"

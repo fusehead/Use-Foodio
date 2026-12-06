@@ -105,7 +105,7 @@ export const PartnerOrdersPage: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
               Order Management
             </h1>
             <p className="text-xs sm:text-sm text-neutral-500 mt-1">
@@ -120,7 +120,7 @@ export const PartnerOrdersPage: React.FC = () => {
         </div>
 
         {/* Filter Controls: Tabs + Search + Payment */}
-        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-neutral-200/90 shadow-xs space-y-4">
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
           {/* Status Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-bold text-neutral-600 scrollbar-none">
             {[
@@ -207,7 +207,7 @@ export const PartnerOrdersPage: React.FC = () => {
             {filteredOrders.map(order => (
               <div
                 key={order.id}
-                className="bg-white rounded-3xl p-5 sm:p-6 border border-neutral-200/90 shadow-xs hover:shadow-md transition-all space-y-4"
+                className="bg-white rounded-3xl p-5 sm:p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] hover:shadow-md transition-all space-y-4"
               >
                 {/* Header row */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-neutral-100 gap-2">

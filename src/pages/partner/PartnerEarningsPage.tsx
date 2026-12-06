@@ -72,7 +72,7 @@ export const PartnerEarningsPage: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
               Earnings & Analytics
             </h1>
             <p className="text-xs sm:text-sm text-neutral-500 mt-1">
@@ -101,7 +101,7 @@ export const PartnerEarningsPage: React.FC = () => {
 
         {/* Revenue overview (real, from completed orders) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          <div className="bg-white p-5 rounded-3xl border border-neutral-200/90 shadow-xs space-y-1">
+          <div className="bg-white p-5 rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-1">
             <span className="text-[11px] font-bold text-neutral-400 uppercase">Today's Revenue</span>
             <div className="text-xl sm:text-2xl font-extrabold text-[#FF3B14]">৳{stats.todayRevenue.toLocaleString()}</div>
             <div className="text-[11px] text-neutral-500">
@@ -113,19 +113,19 @@ export const PartnerEarningsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white p-5 rounded-3xl border border-neutral-200/90 shadow-xs space-y-1">
+          <div className="bg-white p-5 rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-1">
             <span className="text-[11px] font-bold text-neutral-400 uppercase">Last 7 Days</span>
             <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">৳{stats.weekRevenue.toLocaleString()}</div>
             <div className="text-[11px] text-neutral-500">{stats.weekOrders} orders completed</div>
           </div>
 
-          <div className="bg-white p-5 rounded-3xl border border-neutral-200/90 shadow-xs space-y-1">
+          <div className="bg-white p-5 rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-1">
             <span className="text-[11px] font-bold text-neutral-400 uppercase">This Month (Net)</span>
             <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">৳{stats.monthNet.toLocaleString()}</div>
             <div className="text-[11px] text-neutral-500">After {commission}% commission</div>
           </div>
 
-          <div className="bg-white p-5 rounded-3xl border border-neutral-200/90 shadow-xs space-y-1">
+          <div className="bg-white p-5 rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-1">
             <span className="text-[11px] font-bold text-neutral-400 uppercase">Completed Orders</span>
             <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">{stats.completedCount}</div>
             <div className="text-[11px] text-neutral-500">
@@ -133,7 +133,7 @@ export const PartnerEarningsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white p-5 rounded-3xl border border-neutral-200/90 shadow-xs space-y-1 col-span-2 sm:col-span-1">
+          <div className="bg-white p-5 rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-1 col-span-2 sm:col-span-1">
             <span className="text-[11px] font-bold text-neutral-400 uppercase">Avg Order Value</span>
             <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">৳{stats.avgOrderValue}</div>
             <div className="text-[11px] text-neutral-500">Food sales per completed order</div>
@@ -142,7 +142,7 @@ export const PartnerEarningsPage: React.FC = () => {
 
         {/* Charts */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white p-6 sm:p-7 rounded-3xl border border-neutral-200/90 shadow-xs space-y-4">
+          <div className="bg-white p-6 sm:p-7 rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
               <div>
                 <h3 className="font-extrabold text-sm text-neutral-900">Daily Revenue (Last 7 Days)</h3>
@@ -167,7 +167,7 @@ export const PartnerEarningsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white p-6 sm:p-7 rounded-3xl border border-neutral-200/90 shadow-xs space-y-4">
+          <div className="bg-white p-6 sm:p-7 rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
               <div>
                 <h3 className="font-extrabold text-sm text-neutral-900">Daily Order Volume</h3>
@@ -194,7 +194,7 @@ export const PartnerEarningsPage: React.FC = () => {
         </div>
 
         {/* Top sellers (last 30 days, completed orders) */}
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200/90 shadow-xs space-y-4">
+        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
           <div className="pb-3 border-b border-neutral-100">
             <h3 className="font-extrabold text-sm text-neutral-900">Top-Selling Menu Items</h3>
             <p className="text-xs text-neutral-400">Best sellers from your completed orders in the last 30 days.</p>

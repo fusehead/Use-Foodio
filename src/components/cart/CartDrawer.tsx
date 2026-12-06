@@ -122,7 +122,7 @@ export const CartDrawer: React.FC = () => {
                   key={item.id}
                   className="flex items-center gap-3 p-3 rounded-xl border border-neutral-100 bg-white hover:border-neutral-200 transition-colors"
                 >
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={item.image}
                     alt={item.name}
                     className="w-16 h-16 rounded-lg object-cover shrink-0"

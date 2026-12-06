@@ -212,6 +212,7 @@ export interface RiderApplication {
   area?: string;
   address?: string;
   dateOfBirth?: string;
+  nidNumber?: string;
   emergencyName?: string;
   emergencyRelationship?: string;
   emergencyPhone?: string;

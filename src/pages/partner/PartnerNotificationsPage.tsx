@@ -42,7 +42,7 @@ export const PartnerNotificationsPage: React.FC = () => {
       <div className="space-y-6 max-w-3xl mx-auto animate-fadeIn">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111418] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-neutral-900">
               Merchant Notifications
             </h1>
             <p className="text-xs sm:text-sm text-neutral-500 mt-1">
@@ -63,7 +63,7 @@ export const PartnerNotificationsPage: React.FC = () => {
         </div>
 
         {/* Notifications List */}
-        <div className="bg-white rounded-3xl border border-neutral-200/90 shadow-xs divide-y divide-neutral-100 overflow-hidden">
+        <div className="bg-white rounded-3xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] divide-y divide-neutral-100 overflow-hidden">
           {notifications.map(notif => (
             <div
               key={notif.id}

@@ -36,6 +36,9 @@ import {
   portalErrorMessage,
   setRiderPresence,
   setRiderLocation,
+  changeOwnPortalPassword,
+  saveOwnRiderDetails,
+  setFirstRiderPassword,
   RiderProfile as RiderPortalAccount,
 } from '../services/portalAuth';
 import { auth } from '../services/firebase';
@@ -69,6 +72,12 @@ interface RiderContextType {
   riderLogin: (identifier: string, password?: string) => Promise<boolean>;
   /** Returns false (and stays signed in) while a delivery is in progress. */
   riderLogout: () => boolean;
+  /** true while the rider still uses the one-time password: they must choose their own before using the app. */
+  mustChangePassword: boolean;
+  /** First sign-in: choose the real password (the one-time password is not asked again unless Firebase needs it). */
+  setFirstPassword: (newPassword: string, oneTimePassword?: string) => Promise<void>;
+  /** Profile page: change the password (needs the current one). */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   riderRegister: (data: {
     fullName: string;
     phone: string;
@@ -76,12 +85,13 @@ interface RiderContextType {
     area: string;
   }) => Promise<boolean>;
   profile: RiderProfile;
-  updateProfile: (data: Partial<RiderProfile>) => void;
+  /** Saves to the device AND to the cloud (the admin panel shows the same details). Throws if the cloud save fails. */
+  updateProfile: (data: Partial<RiderProfile>) => Promise<void>;
 
   // Identity documents (uploaded by the rider, verified by admin)
   kyc: RiderKyc | null;
   kycLoaded: boolean;
-  submitKyc: (data: { nidImage: string; licenseImage?: string; drivingLicenseNumber?: string }) => Promise<void>;
+  submitKyc: (data: { nidImage: string; nidBackImage: string; licenseImage?: string; drivingLicenseNumber?: string }) => Promise<void>;
   setOwnAvatar: (dataUrl: string) => Promise<void>;
 
   // Status
@@ -130,6 +140,7 @@ const initialRiderAppDraft: MultiStepRiderApplication = {
   fullName: '',
   phone: '018',
   email: '',
+  nidNumber: '',
   dateOfBirth: '',
   address: '',
   area: '',
@@ -174,6 +185,23 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return initialRiderProfile;
     }
   });
+
+  // One-time password still in use? (kept on the device so a reload cannot skip the "set new password" step)
+  const [mustChangePassword, setMustChangePassword] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('foodio_rider_must_change') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (mustChangePassword) localStorage.setItem('foodio_rider_must_change', '1');
+      else localStorage.removeItem('foodio_rider_must_change');
+    } catch {}
+  }, [mustChangePassword]);
+  // The password typed at sign-in, kept only in memory (never saved) so the new one can be compared with it.
+  const signInPasswordRef = useRef<string>('');
 
   // Which rider the data saved on this device belongs to (so another rider never sees it).
   const profileIdRef = useRef<string>(profile.id || '');
@@ -371,6 +399,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // A different rider signed in on this device: drop the previous rider's saved data first.
     if (profileIdRef.current && riderAcc.id && profileIdRef.current !== riderAcc.id) clearRiderLocalData();
     if (riderAcc.id) profileIdRef.current = riderAcc.id;
+    setMustChangePassword(!!riderAcc.mustChangePassword);
     setProfile(prev => ({
       ...prev,
       id: riderAcc.id,
@@ -379,6 +408,15 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       vehicleType: riderAcc.vehicleType,
       vehicleNumber: riderAcc.vehicleNumber,
       avatar: riderAcc.avatar || '',
+      // details from the application / the rider's earlier edits, so nothing has to be typed again
+      email: riderAcc.email ?? prev.email ?? '',
+      vehicleModel: riderAcc.vehicleModel ?? prev.vehicleModel ?? '',
+      address: riderAcc.address ?? prev.address ?? '',
+      emergencyContact: {
+        name: riderAcc.emergencyName ?? prev.emergencyContact?.name ?? '',
+        relationship: riderAcc.emergencyRelationship ?? prev.emergencyContact?.relationship ?? '',
+        phone: riderAcc.emergencyPhone ?? prev.emergencyContact?.phone ?? '',
+      },
       area: riderAcc.area || '',
       serviceArea: riderAcc.area ? riderAcc.area.split(',').map(a => a.trim()).filter(Boolean) : [],
     }));
@@ -391,10 +429,36 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (e: any) {
       throw new Error(portalErrorMessage(e));
     }
+    signInPasswordRef.current = passwordAttempt || '';
     applyRiderProfile(riderAcc);
     setIsRiderLoggedIn(true);
     setRiderStatusState('online');
     return true;
+  };
+
+  const setFirstPassword = async (newPassword: string, oneTimePassword?: string): Promise<void> => {
+    const current = oneTimePassword || signInPasswordRef.current || undefined;
+    try {
+      await setFirstRiderPassword(newPassword, current);
+    } catch (e: any) {
+      // Firebase wants a fresh sign-in (e.g. the page was reloaded): the page then asks for the one-time password.
+      if (e?.code === 'auth/requires-recent-login') throw Object.assign(new Error('NEED_ONE_TIME_PASSWORD'), { code: 'need-current' });
+      throw new Error(portalErrorMessage(e));
+    }
+    signInPasswordRef.current = '';
+    setMustChangePassword(false);
+    showToast('Your new password is saved. Use it the next time you sign in.');
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string): Promise<void> => {
+    try {
+      await changeOwnPortalPassword(currentPassword, newPassword);
+    } catch (e: any) {
+      throw new Error(portalErrorMessage(e));
+    }
+    signInPasswordRef.current = '';
+    setMustChangePassword(false);
+    showToast('Password changed successfully.');
   };
 
   // Identity documents: live status of what this rider uploaded (null = nothing uploaded yet).
@@ -489,13 +553,14 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [kyc]);
 
-  const submitKyc = async (data: { nidImage: string; licenseImage?: string; drivingLicenseNumber?: string }) => {
+  const submitKyc = async (data: { nidImage: string; nidBackImage: string; licenseImage?: string; drivingLicenseNumber?: string }) => {
     const uid = auth.currentUser?.uid || authUid;
     if (!uid) throw new Error('Please sign in again.');
     await submitRiderKyc(uid, {
       riderId: profile.id,
       name: profile.name,
       nidImage: data.nidImage,
+      nidBackImage: data.nidBackImage,
       licenseImage: data.licenseImage || '',
       drivingLicenseNumber: data.drivingLicenseNumber || '',
     });
@@ -527,6 +592,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         applyRiderProfile(acc as RiderPortalAccount);
       } else {
         setIsRiderLoggedIn(false);
+        setMustChangePassword(false);
         setRiderStatusState('offline');
       }
     });
@@ -542,6 +608,8 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     clearRiderLocalData();
     profileIdRef.current = '';
+    signInPasswordRef.current = '';
+    setMustChangePassword(false);
     setIsRiderLoggedIn(false);
     portalSignOut('rider').catch(() => {});
     return true;
@@ -564,8 +632,34 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return true;
   };
 
-  const updateProfile = (data: Partial<RiderProfile>) => {
+  const updateProfile = async (data: Partial<RiderProfile>): Promise<void> => {
     setProfile(prev => ({ ...prev, ...data }));
+    const uid = auth.currentUser?.uid || authUid;
+    if (!uid) return;
+    const motor = (data.vehicleType || profile.vehicleType) !== 'bicycle';
+    try {
+      await saveOwnRiderDetails(uid, {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.email !== undefined ? { email: data.email } : {}),
+        ...(data.vehicleModel !== undefined ? { vehicleModel: data.vehicleModel } : {}),
+        ...(data.vehicleNumber !== undefined && motor ? { vehicleNumber: data.vehicleNumber } : {}),
+        ...(data.address !== undefined ? { address: data.address } : {}),
+        ...(data.emergencyContact
+          ? {
+              emergencyName: data.emergencyContact.name,
+              emergencyRelationship: data.emergencyContact.relationship,
+              emergencyPhone: data.emergencyContact.phone,
+            }
+          : {}),
+      });
+    } catch (e: any) {
+      console.warn('Could not save the profile to the cloud:', e);
+      throw new Error(
+        e?.code === 'permission-denied'
+          ? 'Could not save: Foodio has not published the latest security rules yet. Contact Admin.'
+          : 'Could not save your changes. Check your internet and try again.'
+      );
+    }
   };
 
   // Status controls
@@ -992,6 +1086,9 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isRiderLoggedIn,
         riderLogin,
         riderLogout,
+        mustChangePassword,
+        setFirstPassword,
+        changePassword,
         riderRegister,
         profile,
         updateProfile,

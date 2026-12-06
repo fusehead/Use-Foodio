@@ -79,7 +79,7 @@ export const LogoManager: React.FC = () => {
           <p className="text-[11px] font-bold text-neutral-300 mb-2">New logo preview</p>
           <div className="rounded-2xl bg-white p-4 min-h-[88px] flex items-center">
             {pending ? (
-              <img src={pending} alt="New logo preview" style={{ height: 42, width: 'auto', maxWidth: 190 }} className="object-contain" />
+              <img loading="lazy" decoding="async" src={pending} alt="New logo preview" style={{ height: 42, width: 'auto', maxWidth: 190 }} className="object-contain" />
             ) : (
               <span className="text-neutral-400">Choose an image to preview it here.</span>
             )}
