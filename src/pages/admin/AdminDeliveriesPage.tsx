@@ -255,9 +255,9 @@ export const AdminDeliveriesPage: React.FC = () => {
                         )}
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="text-white font-medium">{d.distanceKm || '3.2'} km</div>
+                        <div className="text-white font-medium">{d.distanceKm ? `${d.distanceKm} km` : '-'}</div>
                         <div className="text-[10px] text-neutral-400">
-                          ETA: {d.estimatedMinutes || '25'} min
+                          {d.status === 'DELIVERED' || d.status === 'CANCELLED' ? '' : 'In progress'}
                         </div>
                       </td>
                       <td className="py-3.5 px-4">

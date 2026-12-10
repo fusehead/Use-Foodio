@@ -156,11 +156,6 @@ export const OffersPage: React.FC = () => {
             You have used all the current coupons. New offers will show up here soon!
           </div>
         )}
-
-        {/* Demo note */}
-        <div className="mt-12 text-center text-xs text-neutral-400 max-w-lg mx-auto">
-          * Promotional launch discounts are demo vouchers for Foodio's Bangladesh release. All codes can be applied during checkout preview.
-        </div>
       </div>
     </div>
   );

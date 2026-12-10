@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useAdmin } from '../../context/AdminContext';
+import { usePlatformPublic } from '../../services/platformStore';
 import { PRESET_RESTAURANT_IMAGES } from '../../services/restaurantStorage';
 import { CURATED_FOOD_GALLERY, compressImageFile } from '../../utils/imageUpload';
 import { MenuItem } from '../../types';
@@ -57,7 +58,8 @@ interface DraftDish {
 }
 
 export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({ isOpen, onClose, onSuccess }) => {
-  const { addRestaurant } = useAdmin();
+  const { addRestaurant, settings } = useAdmin();
+  const platform = usePlatformPublic();
 
   // Restaurant details state
   const [name, setName] = useState('');
@@ -70,26 +72,12 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({ isOpen, 
   const [customCuisine, setCustomCuisine] = useState('');
   const [image, setImage] = useState(PRESET_RESTAURANT_IMAGES[0].url);
   const [openingHours, setOpeningHours] = useState('11:00 AM - 10:30 PM');
-  const [deliveryFee, setDeliveryFee] = useState<number>(25);
-  const [minimumOrder, setMinimumOrder] = useState<number>(120);
-  const [commissionRate, setCommissionRate] = useState<number>(15);
+  const [deliveryFee, setDeliveryFee] = useState<number>(platform.baseDeliveryFee);
+  const [minimumOrder, setMinimumOrder] = useState<number>(platform.minimumOrderAmount);
+  const [commissionRate, setCommissionRate] = useState<number>(settings.commission.defaultRestaurantCommission);
 
   // Menu items list created for this restaurant
-  const [menuDishes, setMenuDishes] = useState<DraftDish[]>([
-    {
-      id: 'dish-sample-1',
-      name: 'Special Smoky Beef Burger',
-      banglaName: 'স্পেশাল স্মোকি বিফ বার্গার',
-      price: 240,
-      discountPrice: 220,
-      category: 'Burgers',
-      description: 'Charbroiled juicy beef patty, melted cheddar cheese, caramelized onions, crisp pickles & secret smoky sauce.',
-      image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=600&q=80',
-      dietary: 'non-veg',
-      popular: true,
-      spicy: true,
-    },
-  ]);
+  const [menuDishes, setMenuDishes] = useState<DraftDish[]>([]);
 
   // Current dish being drafted in the form
   const [dishName, setDishName] = useState('');

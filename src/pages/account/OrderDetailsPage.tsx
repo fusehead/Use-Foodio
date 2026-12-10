@@ -7,6 +7,7 @@ import { Button } from '../../components/common/Button';
 import { IS_APP } from '../../appMode';
 import { EmptyState } from '../../components/common/EmptyState';
 import { RateRiderCard } from '../../components/account/RateRiderCard';
+import { RateRestaurantCard } from '../../components/account/RateRestaurantCard';
 import {
   Store,
   MapPin,
@@ -171,6 +172,7 @@ export const OrderDetailsPage: React.FC = () => {
           </Button>
         </div>
 
+        <RateRestaurantCard order={order} />
         <RateRiderCard order={order} />
 
         {/* Two-Column Details */}

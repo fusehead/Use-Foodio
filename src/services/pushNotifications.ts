@@ -17,6 +17,8 @@ export type PushApp = 'customer' | 'restaurant' | 'rider';
 
 const Messaging = registerPlugin<any>('FirebaseMessaging');
 const CHANNEL_ID = 'foodio_default'; // the push-worker and AndroidManifest use this channel id
+const ORDER_CHANNEL_ID = 'foodio_orders'; // restaurant app only: new-order alarm (push-worker/order-alert.js)
+const DISPATCH_CHANNEL_ID = 'foodio_dispatch'; // rider app only: delivery-request alarm (push-worker/dispatch-alert.js)
 
 let currentToken: string | null = null;
 let currentReg: { app: PushApp; uid: string; ownerId?: string } | null = null;
@@ -66,6 +68,35 @@ export async function registerPush(reg: { app: PushApp; uid: string; ownerId?: s
       visibility: 1,
       vibration: true,
     }).catch(() => {});
+
+    // Restaurant app: a separate LOUD channel for new orders (long alarm sound from res/raw/new_order.wav).
+    // push-worker/order-alert.js sends to this channel id. A channel's sound can not be changed after it exists, so the id is fixed.
+    if (reg.app === 'restaurant') {
+      await Messaging.createChannel({
+        id: ORDER_CHANNEL_ID,
+        name: 'New orders',
+        description: 'Loud alarm for every new customer order',
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+        sound: 'new_order',
+        lights: true,
+      }).catch(() => {});
+    }
+
+    // Rider app: a separate LOUD channel for delivery requests (rising chime from res/raw/new_request.wav).
+    if (reg.app === 'rider') {
+      await Messaging.createChannel({
+        id: DISPATCH_CHANNEL_ID,
+        name: 'Delivery requests',
+        description: 'Loud alert when a delivery request is near you',
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+        sound: 'new_request',
+        lights: true,
+      }).catch(() => {});
+    }
 
     if (!listenersAdded) {
       listenersAdded = true;

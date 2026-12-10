@@ -112,15 +112,6 @@ export const RiderLandingPage: React.FC = () => {
                 >
                   Rider Login
                 </Button>
-
-                <Button
-                  variant="ghost"
-                  size="lg"
-                  onClick={() => navigate('/rider/dashboard')}
-                  className="w-full sm:w-auto text-[#FF3B14] font-bold"
-                >
-                  Explore Demo Portal →
-                </Button>
               </div>
 
               {/* Badges */}
@@ -143,47 +134,9 @@ export const RiderLandingPage: React.FC = () => {
             {/* Right Graphic Preview */}
             <div className="lg:col-span-5 relative">
               <div className="relative mx-auto max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-neutral-200/90 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 border flex items-center justify-center">
-                      <Bike className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-sm text-neutral-900 leading-tight">
-                        Rafiqul Islam
-                      </h3>
-                      <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                        Online • Rating 4.9 ★ (142 Deliveries)
-                      </div>
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                    ON FLEET
-                  </span>
-                </div>
-
-                {/* Live Request Simulation Card */}
-                <div className="p-4 rounded-2xl bg-orange-50/70 border border-orange-200/60 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-neutral-800">
-                    <span className="flex items-center gap-1">
-                      <Bike className="w-3.5 h-3.5 text-[#FF3B14]" />
-                      <span>New Delivery Request</span>
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-orange-100 text-[#FF3B14] font-mono text-[10px]">
-                      20s left
-                    </span>
-                  </div>
-
-                  <div className="text-xs space-y-1 text-neutral-600">
-                    <div><strong>Pickup:</strong> Burger House (Main Road)</div>
-                    <div><strong>Drop-off:</strong> House 4, Road 2</div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs pt-2 border-t border-orange-200/50">
-                    <span className="text-neutral-500">3.2 km • Est. 22 min</span>
-                    <strong className="text-[#FF3B14] font-extrabold text-sm">৳90 Earning</strong>
-                  </div>
+                <div className="pb-3 border-b border-neutral-100">
+                  <h3 className="font-bold text-sm text-neutral-900 leading-tight">What you get as a Foodio Rider</h3>
+                  <p className="text-[11px] text-neutral-500 mt-1">Delivery requests, navigation and earnings in one simple app.</p>
                 </div>
 
                 <div className="space-y-2 text-xs text-neutral-600">

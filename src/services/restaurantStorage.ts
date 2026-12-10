@@ -11,7 +11,9 @@ import {
   getRestaurantsFromFirestore,
   fetchRestaurantsOrThrow,
   fetchRestaurantsViaRest,
+  db,
 } from './firebase';
+import { collection, onSnapshot } from 'firebase/firestore';
 
 const STORAGE_KEY = 'foodio_restaurants_catalog_v2';
 const MIGRATION_FLAG = 'foodio_catalog_v2_initialized';
@@ -151,7 +153,7 @@ export function toAdminRestaurant(r: Restaurant, existingAdmin?: Partial<AdminRe
     area: r.area || r.location || 'Dhaka',
     address: r.address || `${r.area}, Bangladesh`,
     cuisine: r.cuisine || ['Fast Food'],
-    rating: r.rating || 5.0,
+    rating: r.rating || 0,
     reviewsCount: r.reviewCount || 0,
     totalOrders: existingAdmin?.totalOrders || 0,
     totalRevenue: existingAdmin?.totalRevenue || 0,
@@ -180,7 +182,7 @@ export function fromAdminRestaurant(ar: AdminRestaurant, menu: MenuItem[] = []):
     logo: ar.image,
     image: ar.image,
     cuisine: ar.cuisine.length ? ar.cuisine : ['Fast Food'],
-    rating: ar.rating || 5.0,
+    rating: ar.rating || 0,
     reviewCount: ar.reviewsCount || 0,
     deliveryTime: '20-30 min',
     deliveryTimeMinutes: 25,
@@ -229,9 +231,52 @@ if (typeof window !== 'undefined') {
   }, 15000);
 }
 
+/**
+ * Restaurant ratings are REAL: the average of the customers' published reviews, worked out by push-worker/rating-sync.js into
+ * the public collection `restaurantRatings/{restaurantId}` = { rating, count }. A restaurant without reviews has rating 0 / count 0
+ * (the app shows "New"). Whatever rating is stored on the restaurant document itself is ignored.
+ */
+const ratingMap = new Map<string, { rating: number; count: number }>();
+let ratingsStarted = false;
+function startRatingsSync(): void {
+  if (ratingsStarted || typeof window === 'undefined') return;
+  ratingsStarted = true;
+  const listen = () => {
+    try {
+      onSnapshot(
+        collection(db, 'restaurantRatings'),
+        snap => {
+          ratingMap.clear();
+          snap.docs.forEach(d => {
+            const x: any = d.data();
+            const count = Number(x.count) || 0;
+            if (count > 0) ratingMap.set(d.id, { rating: Number(x.rating) || 0, count });
+          });
+          window.dispatchEvent(new CustomEvent('foodio_restaurants_updated'));
+        },
+        err => {
+          console.warn('Ratings listener notice:', err);
+          setTimeout(listen, 15000);
+        }
+      );
+    } catch (e) {
+      console.warn('Could not start ratings sync:', e);
+    }
+  };
+  listen();
+}
+if (typeof window !== 'undefined') setTimeout(startRatingsSync, 150);
+
+function withRatings(list: Restaurant[]): Restaurant[] {
+  return list.map(r => {
+    const x = ratingMap.get(r.id);
+    return { ...r, rating: x ? x.rating : 0, reviewCount: x ? x.count : 0 };
+  });
+}
+
 export function getStoredRestaurants(): Restaurant[] {
   if (inMemoryRestaurants && inMemoryRestaurants.length > 0) {
-    return reopenExpiredPauses(inMemoryRestaurants);
+    return withRatings(reopenExpiredPauses(inMemoryRestaurants));
   }
   if (typeof window === 'undefined') return [];
 
@@ -240,7 +285,7 @@ export function getStoredRestaurants(): Restaurant[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     inMemoryRestaurants = parsed;
-    return reopenExpiredPauses(parsed);
+    return withRatings(reopenExpiredPauses(parsed));
   } catch (e) {
     console.error('Failed to load stored restaurants:', e);
     return [];
@@ -303,8 +348,8 @@ export function addRestaurant(input: {
     logo: image,
     image: image,
     cuisine: input.cuisine.length ? input.cuisine : ['Fast Food'],
-    rating: 5.0,
-    reviewCount: 1,
+    rating: 0,
+    reviewCount: 0,
     deliveryTime: '20-30 min',
     deliveryTimeMinutes: 25,
     deliveryFee: deliveryFee,
@@ -432,7 +477,6 @@ export function addMenuItemToStore(
     image: item.image?.trim() || PRESET_FOOD_IMAGES[0].url,
     category: item.category?.trim() || 'Main Course',
     popular: !!item.popular,
-    rating: 5.0,
     dietary: item.dietary || 'non-veg',
     spicy: !!item.spicy,
   };
@@ -485,7 +529,6 @@ export function addMenuItemsBulkToStore(
     image: item.image?.trim() || PRESET_FOOD_IMAGES[0].url,
     category: item.category?.trim() || 'Main Course',
     popular: !!item.popular,
-    rating: 5.0,
     dietary: item.dietary || 'non-veg',
     spicy: !!item.spicy,
     ...(sizes.length > 0 ? { variants: sizes } : {}),
@@ -593,64 +636,3 @@ export function clearAllRestaurantsFromStore(): void {
   saveStoredRestaurants([]);
 }
 
-/**
- * Load a demo/sample restaurant
- */
-export function loadSampleDemoRestaurant(): Restaurant {
-  return addRestaurant({
-    name: 'Royal Kitchen',
-    ownerName: 'Mohammad Faruk',
-    phone: '+880 1711-223344',
-    email: 'royal.kitchen@foodio.bd',
-    area: 'Dhaka',
-    address: 'Central Market Road, Dhaka',
-    cuisine: ['Burgers', 'Fast Food', 'Crispy Chicken'],
-    image: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=800&q=80',
-    openingHours: '11:00 AM - 11:00 PM',
-    commissionRate: 15,
-    deliveryFee: 20,
-    minimumOrder: 150,
-    menu: [
-      {
-        id: 'sample-item-1',
-        restaurantId: 'rest-sample',
-        restaurantName: 'Royal Kitchen',
-        name: 'Royal Smoky Beef Burger',
-        price: 240,
-        description: 'Double grilled beef patty, double cheddar, caramelized onions, crisp pickles & secret smoky sauce.',
-        image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=500&q=80',
-        category: 'Burgers',
-        popular: true,
-        rating: 4.9,
-        dietary: 'non-veg',
-      },
-      {
-        id: 'sample-item-2',
-        restaurantId: 'rest-sample',
-        restaurantName: 'Royal Kitchen',
-        name: 'Spicy Crispy Zinger',
-        price: 190,
-        description: 'Golden fried chicken breast fillet with spicy mayo, iceberg lettuce in toasted brioche bun.',
-        image: 'https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=500&q=80',
-        category: 'Burgers',
-        popular: true,
-        rating: 4.8,
-        dietary: 'non-veg',
-        spicy: true,
-      },
-      {
-        id: 'sample-item-3',
-        restaurantId: 'rest-sample',
-        restaurantName: 'Royal Kitchen',
-        name: 'Cheesy Peri-Peri Wedges',
-        price: 140,
-        description: 'Seasoned potato wedges with melted cheddar sauce, herbs and peri-peri drizzle.',
-        image: 'https://images.unsplash.com/photo-1576107232684-1279f3908594?auto=format&fit=crop&w=500&q=80',
-        category: 'Appetizers',
-        popular: false,
-        rating: 4.7,
-        dietary: 'veg',
-      },
-    ],
-  });
-}

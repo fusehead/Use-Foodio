@@ -346,6 +346,7 @@ export function docToRestaurantOrder(d: any): RestaurantOrder {
     paymentMethod: d.paymentMethod === 'cod' ? 'cod' : 'online',
     status: (d.restaurantStatus || 'new') as RestaurantOrder['status'],
     createdAt: d.createdAt || 'Just now',
+    createdAtMs: typeof d.createdAtMs === 'number' ? d.createdAtMs : undefined,
     estimatedDeliveryTime: '25-35 min',
     cancelReason: d.cancelReason,
   };

@@ -101,6 +101,14 @@ export interface AdminOrder {
   estimatedDeliveryTime?: string;
   deliveryAddress: string;
   notes?: string;
+  customerLat?: number;
+  customerLng?: number;
+  /** set when the order was cancelled (by the restaurant, or automatically when it did not answer in time) */
+  cancelReason?: string;
+  autoCancelled?: boolean;
+  /** online-paid order that was cancelled: the money still has to be returned by hand */
+  refundDue?: boolean;
+  cancelledAtMs?: number;
   timeline: {
     placed: string;
     accepted?: string;
@@ -161,6 +169,14 @@ export interface RestaurantApplication {
   status: 'Pending' | 'Under Review' | 'Approved' | 'Rejected';
   notes?: string;
   rejectionReason?: string;
+  /** Payout details the restaurant wrote on the application. */
+  payoutMethod?: string;
+  payoutHolder?: string;
+  payoutAccount?: string;
+  payoutBankName?: string;
+  payoutBranch?: string;
+  /** How many document photos were sent with the application (the photos themselves are loaded on demand). */
+  docsCount?: number;
 }
 
 export interface AdminRider {
@@ -188,6 +204,9 @@ export interface AdminRider {
     phone: string;
   };
   rejectionReason?: string;
+  /** live GPS from the rider app */
+  lat?: number;
+  lng?: number;
 }
 
 export interface RiderApplication {
@@ -377,7 +396,7 @@ export interface AdminActivityLog {
   entityId: string;
   entityName: string;
   details: string;
-  ipAddress: string;
+  ipAddress?: string;
 }
 
 export interface AdminPlatformSettings {

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
+import { getSecret, saveSecret, onSecretsChange, useCloudMapKeys } from '../../services/platformStore';
 import {
   getBariKoiApiKey,
-  saveBariKoiApiKey,
+  saveBariKoiApiKeyCloud,
   isBariKoiConfigured,
   searchBariKoiLocations,
 } from '../../services/barikoiService';
@@ -49,8 +50,24 @@ export const AdminIntegrationsPage: React.FC = () => {
   const [paymentConfig, setPaymentConfig] = useState<PaymentGatewayConfig>(() => getPaymentConfig());
 
   // Cloudinary / Media
-  const [cloudName, setCloudName] = useState(() => localStorage.getItem('foodio_cloudinary_cloud') || '');
-  const [uploadPreset, setUploadPreset] = useState(() => localStorage.getItem('foodio_cloudinary_preset') || '');
+  const [cloudName, setCloudName] = useState(() => getSecret<any>('media')?.cloudName || '');
+  const [uploadPreset, setUploadPreset] = useState(() => getSecret<any>('media')?.uploadPreset || '');
+
+  // Everything here is stored in Firestore: when it arrives (after the admin sign-in) refresh the form.
+  const cloudKeys = useCloudMapKeys();
+  useEffect(() => { if (cloudKeys.barikoiApiKey) setBariKoiKey(cloudKeys.barikoiApiKey); }, [cloudKeys.barikoiApiKey]);
+  useEffect(
+    () =>
+      onSecretsChange(() => {
+        setSmsConfig(getSmsConfig());
+        setPaymentConfig(getPaymentConfig());
+        const m = getSecret<any>('media');
+        if (m) { setCloudName(m.cloudName || ''); setUploadPreset(m.uploadPreset || ''); }
+      }),
+    []
+  );
+  const failed = (what: string, err: any) =>
+    alert(`${what} could NOT be saved to the cloud (${err?.code || err?.message || err}). Make sure you are signed in as the Super Admin and the new firestore.rules are published.`);
 
   // UI status
   const [savedSection, setSavedSection] = useState<string | null>(null);
@@ -63,8 +80,7 @@ export const AdminIntegrationsPage: React.FC = () => {
 
   const handleSaveBariKoi = (e: React.FormEvent) => {
     e.preventDefault();
-    saveBariKoiApiKey(bariKoiKey);
-    notifySaved('BariKoi');
+    saveBariKoiApiKeyCloud(bariKoiKey).then(() => notifySaved('BariKoi')).catch(err => failed('The BariKoi key', err));
   };
 
   const handleTestBariKoi = async () => {
@@ -86,8 +102,7 @@ export const AdminIntegrationsPage: React.FC = () => {
 
   const handleSaveSms = (e: React.FormEvent) => {
     e.preventDefault();
-    saveSmsConfig(smsConfig);
-    notifySaved('SMS OTP');
+    saveSmsConfig(smsConfig).then(() => notifySaved('SMS OTP')).catch(err => failed('The SMS gateway settings', err));
   };
 
   const handleTestSms = () => {
@@ -95,21 +110,17 @@ export const AdminIntegrationsPage: React.FC = () => {
       alert('Please enter a valid Bangladesh phone number.');
       return;
     }
-    const otp = Math.floor(100000 + Math.random() * 900000);
-    setSmsTestSuccess(`[Simulation] SMS sent to ${testPhoneNumber}: "Your Foodio verification code is ${otp}. Valid for 5 minutes." (Provider: ${smsConfig.provider.toUpperCase()})`);
+    setSmsTestSuccess('The SMS gateway settings are saved in the cloud. Real SMS sending is not connected yet: it needs an SMS worker on the VPS that reads these settings (like the push / mail workers). Until then no SMS is sent from here.');
   };
 
   const handleSavePayment = (e: React.FormEvent) => {
     e.preventDefault();
-    savePaymentConfig(paymentConfig);
-    notifySaved('Payment Gateway');
+    savePaymentConfig(paymentConfig).then(() => notifySaved('Payment Gateway')).catch(err => failed('The payment gateway settings', err));
   };
 
   const handleSaveMedia = (e: React.FormEvent) => {
     e.preventDefault();
-    localStorage.setItem('foodio_cloudinary_cloud', cloudName.trim());
-    localStorage.setItem('foodio_cloudinary_preset', uploadPreset.trim());
-    notifySaved('Cloud Storage');
+    saveSecret('media', { cloudName: cloudName.trim(), uploadPreset: uploadPreset.trim() }).then(() => notifySaved('Cloud Storage')).catch(err => failed('The cloud storage settings', err));
   };
 
   const envTemplate = `# ========================================================

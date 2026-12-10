@@ -4,6 +4,8 @@ import { usePartner } from '../../context/PartnerContext';
 import { Button } from '../../components/common/Button';
 import { FoodioLogo } from '../../components/common/FoodioLogo';
 import { DistrictOptions } from '../../components/common/DistrictOptions';
+import { prepareApplicationPhoto, ApplicationDocKind } from '../../services/restaurantApplications';
+import { isValidNidNumber } from '../../services/riderIdentity';
 import {
   Store,
   Briefcase,
@@ -31,6 +33,88 @@ const availableCuisines = [
   'Cafe',
   'Dessert',
 ];
+
+/** One document photo: choose a file / take a photo, see a preview, remove it. */
+const PhotoSlot: React.FC<{
+  kind: ApplicationDocKind;
+  title: string;
+  hint: string;
+  required?: boolean;
+  icon: React.ReactNode;
+  value: string;
+  error?: string;
+  onChange: (dataUrl: string) => void;
+}> = ({ kind, title, hint, required, icon, value, error, onChange }) => {
+  const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState('');
+  const inputId = `photo-${kind}`;
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setLocalError('');
+    try {
+      onChange(await prepareApplicationPhoto(file, kind));
+    } catch (e: any) {
+      setLocalError(e?.message || 'Could not use this photo.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shownError = localError || error;
+  return (
+    <div className={`p-4 rounded-2xl border ${shownError ? 'border-rose-300 bg-rose-50/40' : 'border-neutral-200'}`}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          {value ? (
+            <img src={value} alt={title} className="w-12 h-12 rounded-xl object-cover border border-neutral-200 shrink-0" />
+          ) : (
+            <div className="w-12 h-12 rounded-xl bg-neutral-100 flex items-center justify-center text-neutral-600 shrink-0">{icon}</div>
+          )}
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-neutral-900">
+              {title} {required && <span className="text-rose-500">*</span>}
+            </div>
+            <div className="text-[11px] text-neutral-400">{hint}</div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {value && (
+            <button
+              type="button"
+              onClick={() => onChange('')}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
+            >
+              Remove
+            </button>
+          )}
+          <label
+            htmlFor={inputId}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              value
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
+                : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+            }`}
+          >
+            {busy ? 'Please wait...' : value ? '✓ Change' : 'Attach photo'}
+          </label>
+          <input
+            id={inputId}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={e => {
+              pick(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </div>
+      </div>
+      {shownError && <p className="mt-2 text-[11px] font-semibold text-rose-600">{shownError}</p>}
+    </div>
+  );
+};
 
 export const PartnerApplyPage: React.FC = () => {
   const {
@@ -86,6 +170,20 @@ export const PartnerApplyPage: React.FC = () => {
       }
       if (applicationDraft.cuisines.length === 0) {
         errs.cuisines = 'Please select at least one cuisine type.';
+      }
+    }
+
+    if (step === 4) {
+      if (!isValidNidNumber(applicationDraft.nidNumber)) {
+        errs.nidNumber = 'Enter the owner NID number (10, 13 or 17 digits).';
+      }
+      if (!applicationDraft.tradeLicenseImage) errs.tradeLicenseImage = 'Please attach a photo of the trade license.';
+      if (!applicationDraft.nidFrontImage) errs.nidFrontImage = 'Please attach the front side of the owner NID.';
+      if (!applicationDraft.nidBackImage) errs.nidBackImage = 'Please attach the back side of the owner NID.';
+      if (!applicationDraft.payoutHolder.trim()) errs.payoutHolder = 'Account holder name is required.';
+      if (applicationDraft.payoutAccount.trim().length < 5) errs.payoutAccount = 'Enter the account number where Foodio will send your earnings.';
+      if (applicationDraft.payoutMethod === 'bank' && !applicationDraft.payoutBankName.trim()) {
+        errs.payoutBankName = 'Bank name is required.';
       }
     }
 
@@ -169,7 +267,9 @@ export const PartnerApplyPage: React.FC = () => {
           </div>
 
           <div className="p-3 bg-blue-50 rounded-xl border border-blue-200 text-blue-900 text-left text-[11px] leading-relaxed">
-            <strong>Demo Notice:</strong> This is a frontend demo application. You can explore the active restaurant management dashboard right now using demo credentials.
+            <strong>What happens next:</strong> our team checks your documents. When your restaurant is approved, we e-mail your
+            login (phone number and a one-time password) to <strong>{applicationDraft.email || 'your e-mail address'}</strong>.
+            Please also check your spam folder. Keep your application reference ID safe.
           </div>
 
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -177,9 +277,9 @@ export const PartnerApplyPage: React.FC = () => {
               variant="primary"
               size="md"
               icon={<ArrowRight className="w-4 h-4" />}
-              onClick={() => navigate('/partner/dashboard')}
+              onClick={() => navigate('/partner/login')}
             >
-              Explore Partner Dashboard
+              Partner Login
             </Button>
             <Button
               variant="outline"
@@ -198,7 +298,7 @@ export const PartnerApplyPage: React.FC = () => {
     'Restaurant Information',
     'Business Information',
     'Restaurant Details',
-    'Documents',
+    'Documents & Payout',
     'Review Application',
   ];
 
@@ -219,37 +319,6 @@ export const PartnerApplyPage: React.FC = () => {
             </p>
           </div>
 
-          {/* Quick Pre-fill for reviewer convenience */}
-          <button
-            type="button"
-            onClick={() => {
-              updateApplicationDraft({
-                restaurantName: 'Taste House Bangladesh',
-                ownerName: 'Shahidul Alam',
-                phone: '01712998877',
-                email: 'shahidul@tastehouse.com.bd',
-                category: 'Fast Food',
-                address: 'Plot 4, Main Road, Dhaka',
-                area: 'Dhaka',
-                city: 'Bangladesh',
-                businessType: 'Sole Proprietorship',
-                tradeLicenseNumber: 'TRAD/NRSD/2024/9021',
-                businessDescription: 'Popular local fast food & bakery specializing in fried chicken and pizza.',
-                employeeCount: '5-10',
-                yearsInOperation: '3 years',
-                description: 'Fresh artisanal pizzas and crispy broast chicken.',
-                cuisines: ['Burgers', 'Pizza', 'Fast Food'],
-                openingHoursSummary: '11:00 AM — 11:30 PM',
-                averagePrepTime: '20 mins',
-                tradeLicenseUploaded: true,
-                businessDocUploaded: true,
-                supportingDocUploaded: true,
-              });
-            }}
-            className="px-3 py-1.5 rounded-xl border border-orange-200 bg-orange-50/80 hover:bg-orange-100 text-xs font-bold text-[#FF3B14] transition-colors cursor-pointer"
-          >
-            Auto-Fill Sample Data
-          </button>
         </div>
 
         {/* Progress Bar */}
@@ -624,112 +693,161 @@ export const PartnerApplyPage: React.FC = () => {
             </div>
           )}
 
-          {/* ================= STEP 4: DOCUMENTS ================= */}
+          {/* ================= STEP 4: DOCUMENTS & PAYOUT ================= */}
           {currentStep === 4 && (
             <div className="space-y-6 animate-fadeIn">
               <div>
                 <h2 className="text-xl font-extrabold text-neutral-900">
-                  Step 4: Business Verification Documents
+                  Step 4: Documents & Payout
                 </h2>
                 <p className="text-xs text-neutral-500 mt-1">
-                  Upload verification copies. (Frontend prototype mode: simulated document attachments).
+                  Attach clear photos of your documents. Foodio checks them before your restaurant goes live.
                 </p>
               </div>
 
-              {/* Secure Notice */}
               <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
                 <div className="text-xs text-amber-900 leading-relaxed">
-                  <strong>Notice:</strong> Secure document verification will be implemented with the production backend. For this prototype, click to toggle simulated upload states.
+                  Your documents are sent securely and only the Foodio onboarding team can see them. Use a photo (JPG or PNG) where
+                  every word is easy to read. PDF files are not supported: take a photo or a screenshot of the page.
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 mb-1">Owner NID number *</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={applicationDraft.nidNumber}
+                  onChange={e => updateApplicationDraft({ nidNumber: e.target.value.replace(/[^0-9]/g, '').slice(0, 17) })}
+                  placeholder="10, 13 or 17 digit NID number"
+                  className={`w-full px-3.5 py-2.5 text-xs sm:text-sm border rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none ${
+                    errors.nidNumber ? 'border-rose-400 bg-rose-50/30' : 'border-neutral-300'
+                  }`}
+                />
+                {errors.nidNumber && <p className="mt-1 text-[11px] font-semibold text-rose-600">{errors.nidNumber}</p>}
+              </div>
+
               <div className="space-y-3">
-                {/* Doc 1 */}
-                <div className="p-4 rounded-2xl border border-neutral-200 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-neutral-100 flex items-center justify-center text-neutral-600">
-                      <FileText className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-neutral-900">Trade License Copy *</div>
-                      <div className="text-[11px] text-neutral-400">PDF, JPG, or PNG (Max 5MB)</div>
-                    </div>
-                  </div>
+                <PhotoSlot
+                  kind="tradeLicense"
+                  title="Trade License"
+                  hint="Photo of the license page with your shop name"
+                  required
+                  icon={<FileText className="w-5 h-5" />}
+                  value={applicationDraft.tradeLicenseImage}
+                  error={errors.tradeLicenseImage}
+                  onChange={v => updateApplicationDraft({ tradeLicenseImage: v, tradeLicenseUploaded: !!v })}
+                />
+                <PhotoSlot
+                  kind="nidFront"
+                  title="Owner NID - front"
+                  hint="Front side of the National ID card"
+                  required
+                  icon={<FileCheck className="w-5 h-5" />}
+                  value={applicationDraft.nidFrontImage}
+                  error={errors.nidFrontImage}
+                  onChange={v => updateApplicationDraft({ nidFrontImage: v, businessDocUploaded: !!v })}
+                />
+                <PhotoSlot
+                  kind="nidBack"
+                  title="Owner NID - back"
+                  hint="Back side of the National ID card"
+                  required
+                  icon={<FileCheck className="w-5 h-5" />}
+                  value={applicationDraft.nidBackImage}
+                  error={errors.nidBackImage}
+                  onChange={v => updateApplicationDraft({ nidBackImage: v })}
+                />
+                <PhotoSlot
+                  kind="menu"
+                  title="Menu card (optional)"
+                  hint="A photo of your printed menu with prices"
+                  icon={<FileText className="w-5 h-5" />}
+                  value={applicationDraft.menuImage}
+                  onChange={v => updateApplicationDraft({ menuImage: v, supportingDocUploaded: !!v })}
+                />
+                <PhotoSlot
+                  kind="logo"
+                  title="Restaurant logo (optional)"
+                  hint="Square logo or signboard photo"
+                  icon={<Store className="w-5 h-5" />}
+                  value={applicationDraft.logoImage}
+                  onChange={v => updateApplicationDraft({ logoImage: v })}
+                />
+              </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateApplicationDraft({
-                        tradeLicenseUploaded: !applicationDraft.tradeLicenseUploaded,
-                      })
-                    }
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      applicationDraft.tradeLicenseUploaded
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
-                        : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                    }`}
-                  >
-                    {applicationDraft.tradeLicenseUploaded ? '✓ Attached' : 'Attach File'}
-                  </button>
+              <div className="pt-2 space-y-4">
+                <div>
+                  <h3 className="text-sm font-extrabold text-neutral-900">Payout account</h3>
+                  <p className="text-[11px] text-neutral-500">Where Foodio sends your earnings.</p>
                 </div>
-
-                {/* Doc 2 */}
-                <div className="p-4 rounded-2xl border border-neutral-200 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-neutral-100 flex items-center justify-center text-neutral-600">
-                      <FileCheck className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-neutral-900">Owner NID / Identification</div>
-                      <div className="text-[11px] text-neutral-400">National ID card front/back</div>
-                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 mb-1">Payout method *</label>
+                    <select
+                      value={applicationDraft.payoutMethod}
+                      onChange={e => updateApplicationDraft({ payoutMethod: e.target.value as 'bkash' | 'nagad' | 'rocket' | 'bank' })}
+                      className="w-full px-3.5 py-2.5 text-xs sm:text-sm border border-neutral-300 rounded-xl bg-white focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
+                    >
+                      <option value="bkash">bKash (merchant / personal)</option>
+                      <option value="nagad">Nagad</option>
+                      <option value="rocket">Rocket</option>
+                      <option value="bank">Bank account</option>
+                    </select>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateApplicationDraft({
-                        businessDocUploaded: !applicationDraft.businessDocUploaded,
-                      })
-                    }
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      applicationDraft.businessDocUploaded
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
-                        : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                    }`}
-                  >
-                    {applicationDraft.businessDocUploaded ? '✓ Attached' : 'Attach File'}
-                  </button>
-                </div>
-
-                {/* Doc 3 */}
-                <div className="p-4 rounded-2xl border border-neutral-200 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-neutral-100 flex items-center justify-center text-neutral-600">
-                      <Store className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-neutral-900">Kitchen / Storefront Photo</div>
-                      <div className="text-[11px] text-neutral-400">Signboard and dining premises</div>
-                    </div>
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 mb-1">Account holder name *</label>
+                    <input
+                      type="text"
+                      value={applicationDraft.payoutHolder}
+                      onChange={e => updateApplicationDraft({ payoutHolder: e.target.value })}
+                      className={`w-full px-3.5 py-2.5 text-xs sm:text-sm border rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none ${
+                        errors.payoutHolder ? 'border-rose-400 bg-rose-50/30' : 'border-neutral-300'
+                      }`}
+                    />
+                    {errors.payoutHolder && <p className="mt-1 text-[11px] font-semibold text-rose-600">{errors.payoutHolder}</p>}
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateApplicationDraft({
-                        supportingDocUploaded: !applicationDraft.supportingDocUploaded,
-                      })
-                    }
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      applicationDraft.supportingDocUploaded
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
-                        : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                    }`}
-                  >
-                    {applicationDraft.supportingDocUploaded ? '✓ Attached' : 'Attach File'}
-                  </button>
+                  <div className={applicationDraft.payoutMethod === 'bank' ? '' : 'sm:col-span-2'}>
+                    <label className="block text-xs font-bold text-neutral-700 mb-1">
+                      {applicationDraft.payoutMethod === 'bank' ? 'Bank account number *' : 'Mobile wallet number *'}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={applicationDraft.payoutAccount}
+                      onChange={e => updateApplicationDraft({ payoutAccount: e.target.value.replace(/[^0-9]/g, '').slice(0, 30) })}
+                      className={`w-full px-3.5 py-2.5 text-xs sm:text-sm border rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none ${
+                        errors.payoutAccount ? 'border-rose-400 bg-rose-50/30' : 'border-neutral-300'
+                      }`}
+                    />
+                    {errors.payoutAccount && <p className="mt-1 text-[11px] font-semibold text-rose-600">{errors.payoutAccount}</p>}
+                  </div>
+                  {applicationDraft.payoutMethod === 'bank' && (
+                    <>
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-700 mb-1">Bank name *</label>
+                        <input
+                          type="text"
+                          value={applicationDraft.payoutBankName}
+                          onChange={e => updateApplicationDraft({ payoutBankName: e.target.value })}
+                          className={`w-full px-3.5 py-2.5 text-xs sm:text-sm border rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none ${
+                            errors.payoutBankName ? 'border-rose-400 bg-rose-50/30' : 'border-neutral-300'
+                          }`}
+                        />
+                        {errors.payoutBankName && <p className="mt-1 text-[11px] font-semibold text-rose-600">{errors.payoutBankName}</p>}
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-700 mb-1">Branch</label>
+                        <input
+                          type="text"
+                          value={applicationDraft.payoutBranch}
+                          onChange={e => updateApplicationDraft({ payoutBranch: e.target.value })}
+                          className="w-full px-3.5 py-2.5 text-xs sm:text-sm border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -883,13 +1001,33 @@ export const PartnerApplyPage: React.FC = () => {
                     </button>
                   </div>
                   <div className="text-neutral-600 space-y-1">
+                    {([
+                      ['Trade license', applicationDraft.tradeLicenseImage, true],
+                      ['Owner NID (front)', applicationDraft.nidFrontImage, true],
+                      ['Owner NID (back)', applicationDraft.nidBackImage, true],
+                      ['Menu card', applicationDraft.menuImage, false],
+                      ['Logo', applicationDraft.logoImage, false],
+                    ] as [string, string, boolean][]).map(([label, v, req]) => (
+                      <div key={label} className="flex items-center gap-2">
+                        <span>{label}:</span>
+                        <span className={`font-bold ${v ? 'text-emerald-600' : req ? 'text-rose-600' : 'text-neutral-400'}`}>
+                          {v ? 'Attached' : req ? 'Missing' : 'Not added'}
+                        </span>
+                      </div>
+                    ))}
                     <div className="flex items-center gap-2">
-                      <span>Trade License:</span>
-                      <span className="font-bold text-emerald-600">Attached (Mock)</span>
+                      <span>Owner NID number:</span>
+                      <span className="font-bold text-neutral-800">{applicationDraft.nidNumber || '-'}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span>Verification Check:</span>
-                      <span className="font-bold text-neutral-500">Will be verified by Foodio Onboarding</span>
+                      <span>Payout:</span>
+                      <span className="font-bold text-neutral-800">
+                        {applicationDraft.payoutMethod} {applicationDraft.payoutAccount} ({applicationDraft.payoutHolder})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span>Verification:</span>
+                      <span className="font-bold text-neutral-500">Checked by the Foodio onboarding team</span>
                     </div>
                   </div>
                 </div>

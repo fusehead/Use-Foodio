@@ -22,16 +22,13 @@ import {
 
 interface AdminTopbarProps {
   onToggleMobileMenu: () => void;
-  onOpenSimulator: () => void;
 }
 
 export const AdminTopbar: React.FC<AdminTopbarProps> = ({
   onToggleMobileMenu,
-  onOpenSimulator,
 }) => {
   const {
     currentAdmin,
-    switchRole,
     isSuperAdmin,
     orders,
     restaurants,
@@ -100,13 +97,6 @@ export const AdminTopbar: React.FC<AdminTopbarProps> = ({
     navigate(path);
   };
 
-  const roles: AdminRole[] = [
-    'Super Admin',
-    'Operations Manager',
-    'Support Agent',
-    'Finance Manager',
-    'Content Manager',
-  ];
 
   // Real alerts only, built from live data. Nothing here is hardcoded.
   const unreadAlerts: { title: string; desc: string; time: string; icon: any; color: string; path: string }[] = [];
@@ -308,7 +298,7 @@ export const AdminTopbar: React.FC<AdminTopbarProps> = ({
         </div>
       </div>
 
-      {/* Right: Quick Sandbox Simulator, Notifications & Role Switcher */}
+      {/* Right: Notifications and the signed-in account */}
       <div className="flex items-center gap-2.5 sm:gap-3">
         {/* Customer Storefront Link */}
         <Link
@@ -395,51 +385,11 @@ export const AdminTopbar: React.FC<AdminTopbarProps> = ({
           )}
         </div>
 
-        {/* Staff: fixed role badge. Super Admin: role switcher */}
-        {!isSuperAdmin && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-bold text-white">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden md:inline">{currentAdmin.name} · {currentAdmin.role}</span>
-          </div>
-        )}
-        {isSuperAdmin && (        <div ref={roleRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setIsRoleOpen(!isRoleOpen)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700 text-xs font-bold text-white transition-all cursor-pointer"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden md:inline">{currentAdmin.role}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-neutral-400" />
-          </button>
-
-          {isRoleOpen && (
-            <div className="absolute right-0 mt-2 w-56 bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl p-2 z-50 space-y-1">
-              <p className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-neutral-500 border-b border-neutral-800">
-                Switch Operational Role
-              </p>
-              {roles.map(r => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => {
-                    switchRole(r);
-                    setIsRoleOpen(false);
-                  }}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-left transition-colors cursor-pointer ${
-                    currentAdmin.role === r
-                      ? 'bg-[#FF3B14]/15 text-[#FF3B14] font-bold'
-                      : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
-                  }`}
-                >
-                  <span>{r}</span>
-                  {currentAdmin.role === r && <CheckCircle2 className="w-3.5 h-3.5 text-[#FF3B14]" />}
-                </button>
-              ))}
-            </div>
-          )}
+        {/* The signed-in person and their real role (it comes from the account, it can not be switched here) */}
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-bold text-white">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+          <span className="hidden md:inline">{isSuperAdmin ? currentAdmin.role : `${currentAdmin.name} · ${currentAdmin.role}`}</span>
         </div>
-        )}
       </div>
     </header>
   );

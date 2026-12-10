@@ -264,7 +264,7 @@ export const AdminReportsPage: React.FC = () => {
 
             <div className="flex items-center justify-between pt-2 border-t border-neutral-800 text-[11px] text-neutral-400">
               <span>Gross 7-Day Total: <strong className="text-white">৳{totalGross.toLocaleString()}</strong></span>
-              <span className="text-[10px] text-amber-500 font-medium">Demo platform calculation</span>
+              <span className="text-[10px] text-amber-500 font-medium">Live: completed orders only</span>
             </div>
           </div>
         </div>

@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { LeafletMap } from '../../components/maps/LeafletMap';
 import { useRoadRoute } from '../../services/routing';
 import { RateRiderCard } from '../../components/account/RateRiderCard';
+import { RateRestaurantCard } from '../../components/account/RateRestaurantCard';
 import { OrderChatPanel } from '../../components/chat/OrderChatPanel';
 import { useOrderChat } from '../../services/orderChat';
 import {
@@ -473,7 +474,8 @@ export const OrderTrackingPage: React.FC = () => {
             </div>
 
             {delivered && (
-              <div className="lg:hidden">
+              <div className="lg:hidden space-y-5">
+                <RateRestaurantCard order={order} />
                 <RateRiderCard order={order} />
               </div>
             )}
@@ -485,6 +487,7 @@ export const OrderTrackingPage: React.FC = () => {
           <div className="lg:col-span-5 space-y-5">
             <div className="hidden lg:block space-y-5">
               <RiderCard order={order} stage={stage} unread={chat.unread} onChat={() => setChatOpen(true)} />
+              {delivered && <RateRestaurantCard order={order} />}
               {delivered && <RateRiderCard order={order} />}
             </div>
 

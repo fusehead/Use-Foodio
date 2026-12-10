@@ -1,3 +1,4 @@
+import { getPlatformPublic } from '../services/platformStore';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CartItem, MenuItem, MenuItemVariant, Restaurant } from '../types';
 import { getStoredRestaurants } from '../services/restaurantStorage';
@@ -89,7 +90,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const item = applyVariant(baseItem, variant);
     const targetRestaurantId = restaurant?.id || item.restaurantId;
     const targetRestaurantName = restaurant?.name || item.restaurantName;
-    const targetDeliveryFee = restaurant?.deliveryFee !== undefined ? restaurant.deliveryFee : 20;
+    const targetDeliveryFee = restaurant?.deliveryFee !== undefined ? restaurant.deliveryFee : getPlatformPublic().baseDeliveryFee;
 
     // Check restaurant conflict
     if (cartItems.length > 0 && currentRestaurantId && currentRestaurantId !== targetRestaurantId) {
@@ -134,7 +135,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const targetRestaurantId = conflictItem.restaurant?.id || conflictItem.item.restaurantId;
       const targetRestaurantName = conflictItem.restaurant?.name || conflictItem.item.restaurantName;
       const targetDeliveryFee =
-        conflictItem.restaurant?.deliveryFee !== undefined ? conflictItem.restaurant.deliveryFee : 20;
+        conflictItem.restaurant?.deliveryFee !== undefined ? conflictItem.restaurant.deliveryFee : getPlatformPublic().baseDeliveryFee;
 
       setCartItems([
         {
@@ -176,7 +177,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const rid = cartItems[0].restaurantId;
     const rest = getStoredRestaurants().find(r => r.id === rid || r.slug === rid);
     if (!rest || !Array.isArray(rest.menu) || rest.menu.length === 0) return { changed: false, removed: 0 };
-    const liveFee = typeof rest.deliveryFee === 'number' ? rest.deliveryFee : 20;
+    const liveFee = typeof rest.deliveryFee === 'number' ? rest.deliveryFee : getPlatformPublic().baseDeliveryFee;
     let changed = false;
     let removed = 0;
     const next: CartItem[] = [];

@@ -354,6 +354,8 @@ export interface RestaurantOrder {
   paymentMethod: 'cod' | 'online';
   status: RestaurantOrderStatus;
   createdAt: string;
+  /** real placement time (ms) when the order carries one */
+  createdAtMs?: number;
   estimatedDeliveryTime?: string;
   cancelReason?: string;
 }
@@ -412,10 +414,21 @@ export interface MultiStepPartnerApplication {
   openingHoursSummary: string;
   averagePrepTime: string;
 
-  // Step 4: Documents (Demo Mock)
-  tradeLicenseUploaded: boolean;
+  // Step 4: Documents (real photos, compressed in the browser) and payout details
+  tradeLicenseUploaded: boolean; // kept for older saved drafts; the photos below are what counts
   businessDocUploaded: boolean;
   supportingDocUploaded: boolean;
+  nidNumber: string;
+  logoImage: string; // data URL, '' = none
+  menuImage: string;
+  tradeLicenseImage: string;
+  nidFrontImage: string;
+  nidBackImage: string;
+  payoutMethod: 'bkash' | 'nagad' | 'rocket' | 'bank';
+  payoutHolder: string;
+  payoutAccount: string;
+  payoutBankName: string;
+  payoutBranch: string;
 }
 
 // ==========================================

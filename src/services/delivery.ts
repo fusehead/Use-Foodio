@@ -5,6 +5,7 @@
 import type { Restaurant } from '../types';
 import { launchCityOf } from '../data/bangladeshLocations';
 import { haversineKm, restaurantPoint, LatLng } from './nearby';
+import { getPlatformPublic } from './platformStore';
 
 export const DEFAULT_RADIUS_KM = 10;
 
@@ -21,9 +22,10 @@ export interface RangeResult {
 }
 
 export function radiusFor(r: Restaurant | undefined): number {
-  if (!r) return DEFAULT_RADIUS_KM;
+  const platformMax = getPlatformPublic().maxDeliveryDistanceKm || DEFAULT_RADIUS_KM;
+  if (!r) return platformMax;
   if (typeof r.deliveryRadiusKm === 'number' && r.deliveryRadiusKm > 0) return r.deliveryRadiusKm;
-  return launchCityOf(r.location || r.area)?.serviceRadiusKm ?? DEFAULT_RADIUS_KM;
+  return launchCityOf(r.location || r.area)?.serviceRadiusKm ?? platformMax;
 }
 
 export function checkDeliveryRange(r: Restaurant | undefined, customer: LatLng | null): RangeResult {

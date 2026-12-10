@@ -83,6 +83,12 @@ export function docToAdminOrder(d: any): AdminOrder {
     estimatedDeliveryTime: '25-35 min',
     deliveryAddress: [d.address || addr.address, d.area || addr.area].filter(Boolean).join(', '),
     notes: d.instructions || addr.instructions || undefined,
+    customerLat: typeof d.customerLat === 'number' ? d.customerLat : undefined,
+    customerLng: typeof d.customerLng === 'number' ? d.customerLng : undefined,
+    cancelReason: typeof d.cancelReason === 'string' ? d.cancelReason : undefined,
+    autoCancelled: d.autoCancelled === true,
+    refundDue: d.refundDue === true,
+    cancelledAtMs: typeof d.cancelledAt === 'number' ? d.cancelledAt : undefined,
     timeline: { placed: d.createdAt || '', ...(d.timeline || {}) },
   };
 }

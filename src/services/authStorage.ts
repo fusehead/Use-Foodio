@@ -62,6 +62,8 @@ const KEY_STAFF = 'foodio_staff_employees_v1';
 const KEY_MERCHANTS = 'foodio_merchants_accounts_v1';
 const KEY_RIDERS = 'foodio_riders_accounts_v1';
 const KEY_CUSTOMERS = 'foodio_customers_accounts_v1';
+import { getCloudMapKeys, saveCloudMapKey, getSecret, saveSecret } from './platformStore';
+
 const KEY_BARIKOI = 'foodio_barikoi_api_key';
 const KEY_SMS_CONFIG = 'foodio_sms_otp_gateway_config';
 const KEY_PAYMENT_CONFIG = 'foodio_payment_gateway_config';
@@ -298,6 +300,8 @@ export function getSmsConfig(): SmsGatewayConfig {
     return { provider: 'greenweb', apiKey: '', senderId: 'FOODIO', endpointUrl: 'https://api.smsnet24.com/v1/sms/send', isActive: false };
   }
   try {
+    const cloud = getSecret<SmsGatewayConfig>('sms');
+    if (cloud) return { ...{ provider: 'greenweb', apiKey: '', senderId: 'FOODIO', endpointUrl: '', isActive: false }, ...cloud } as SmsGatewayConfig;
     const raw = localStorage.getItem(KEY_SMS_CONFIG);
     return raw ? JSON.parse(raw) : { provider: 'greenweb', apiKey: '', senderId: 'FOODIO', endpointUrl: 'https://api.smsnet24.com/v1/sms/send', isActive: false };
   } catch {
@@ -305,9 +309,10 @@ export function getSmsConfig(): SmsGatewayConfig {
   }
 }
 
-export function saveSmsConfig(config: SmsGatewayConfig): void {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(KEY_SMS_CONFIG, JSON.stringify(config));
+/** Saved to Firestore (adminConfig/sms, admin only). The token is never kept in the browser. Throws if refused. */
+export async function saveSmsConfig(config: SmsGatewayConfig): Promise<void> {
+  await saveSecret('sms', config);
+  try { localStorage.removeItem(KEY_SMS_CONFIG); } catch { /* ignore */ }
 }
 
 export function getPaymentConfig(): PaymentGatewayConfig {
@@ -318,6 +323,8 @@ export function getPaymentConfig(): PaymentGatewayConfig {
   };
   if (typeof window === 'undefined') return fallback;
   try {
+    const cloud = getSecret<PaymentGatewayConfig>('payments');
+    if (cloud) return { ...fallback, ...cloud };
     const raw = localStorage.getItem(KEY_PAYMENT_CONFIG);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
@@ -325,17 +332,18 @@ export function getPaymentConfig(): PaymentGatewayConfig {
   }
 }
 
-export function savePaymentConfig(config: PaymentGatewayConfig): void {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(KEY_PAYMENT_CONFIG, JSON.stringify(config));
+/** Saved to Firestore (adminConfig/payments, admin only). Secrets are never kept in the browser. Throws if refused. */
+export async function savePaymentConfig(config: PaymentGatewayConfig): Promise<void> {
+  await saveSecret('payments', config);
+  try { localStorage.removeItem(KEY_PAYMENT_CONFIG); } catch { /* ignore */ }
 }
 
 export function getBarikoiApiKey(): string {
   if (typeof window === 'undefined') return '';
-  return localStorage.getItem(KEY_BARIKOI) || (import.meta.env.VITE_BARIKOI_API_KEY as string) || '';
+  return getCloudMapKeys().barikoiApiKey || localStorage.getItem(KEY_BARIKOI) || (import.meta.env.VITE_BARIKOI_API_KEY as string) || '';
 }
 
-export function saveBarikoiApiKey(key: string): void {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(KEY_BARIKOI, key.trim());
+export async function saveBarikoiApiKey(key: string): Promise<void> {
+  await saveCloudMapKey('barikoiApiKey', key);
+  try { localStorage.setItem(KEY_BARIKOI, key.trim()); } catch { /* ignore */ }
 }

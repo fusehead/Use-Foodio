@@ -302,7 +302,7 @@ export const RiderDeliveryDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {/* QUICK CALL SIMULATION MODAL */}
+      {/* CALL DIALOG (opens the phone dialer) */}
       {callModal.open && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white border border-neutral-200/80 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)]">
@@ -310,20 +310,27 @@ export const RiderDeliveryDetailPage: React.FC = () => {
               <Phone className="w-7 h-7" />
             </div>
             <div>
-              <p className="text-xs uppercase font-bold text-neutral-500">Simulated Call</p>
+              <p className="text-xs uppercase font-bold text-neutral-500">Call</p>
               <h4 className="text-lg font-bold text-neutral-900 mt-1">{callModal.name}</h4>
               <p className="text-sm font-mono text-emerald-600 mt-0.5">{callModal.phone}</p>
             </div>
-            <p className="text-xs text-neutral-500">
-              In the live mobile app, this connects your phone dialer via masked VoIP for customer privacy.
-            </p>
+            {callModal.phone ? (
+              <a
+                href={`tel:${callModal.phone.replace(/[^+\d]/g, '')}`}
+                className="block w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm"
+              >
+                Call now
+              </a>
+            ) : (
+              <p className="text-xs text-neutral-500">No phone number is saved for this contact.</p>
+            )}
             <Button
               variant="dark"
               size="md"
               onClick={() => setCallModal({ ...callModal, open: false })}
               className="w-full justify-center"
             >
-              End Call
+              Close
             </Button>
           </div>
         </div>

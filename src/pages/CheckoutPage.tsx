@@ -1,3 +1,4 @@
+import { getPlatformPublic } from '../services/platformStore';
 import { OrderSuccess } from '../components/order/OrderSuccess';
 import React, { useState, useEffect } from 'react';
 import { IS_APP } from '../appMode';
@@ -216,6 +217,13 @@ export const CheckoutPage: React.FC = () => {
     const orderRestaurantId = cartItems[0]?.restaurantId;
     if (!orderRestaurantId || !area) {
       setPlaceError('Something is missing in your order (restaurant or delivery area). Please go back to the restaurant and add your items again.');
+      return;
+    }
+
+    // Minimum order amount set by the admin (Settings -> Orders)
+    const minOrder = getPlatformPublic().minimumOrderAmount;
+    if (minOrder > 0 && subtotal < minOrder) {
+      setPlaceError(`The minimum order is ৳${minOrder}. Please add items worth ৳${Math.ceil(minOrder - subtotal)} more.`);
       return;
     }
 

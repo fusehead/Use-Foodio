@@ -95,14 +95,6 @@ export const FoodQuickViewModal: React.FC<FoodQuickViewModalProps> = ({
             {item.description}
           </p>
 
-          {item.rating && (
-            <div className="mt-3 flex items-center gap-1.5 text-xs text-neutral-700 font-semibold">
-              <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-              <span>{item.rating.toFixed(1)} rating</span>
-              <span className="text-neutral-400">·</span>
-              <span className="text-emerald-600">Freshly prepared</span>
-            </div>
-          )}
         </div>
 
         {/* Size / portion selector */}

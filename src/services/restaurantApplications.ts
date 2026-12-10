@@ -5,12 +5,46 @@
  * - Only the admin / staff can read and review them (see firestore.rules).
  * - Approving an application creates the live restaurant (AdminContext.approveRestaurantApplication).
  */
-import { collection, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
 import type { MultiStepPartnerApplication, PartnerApplication as QuickPartnerApplication } from '../types';
 import type { RestaurantApplication as AdminRestaurantApplication } from '../types/admin';
+import { compressImageFile } from '../utils/imageUpload';
+import { isValidNidNumber, normalizeNidValue } from './riderIdentity';
 
 export const RESTAURANT_APPLICATIONS_COLLECTION = 'restaurantApplications';
+export const RESTAURANT_APPLICATION_DOCS_COLLECTION = 'restaurantApplicationDocs';
+
+export type ApplicationDocKind = 'logo' | 'menu' | 'tradeLicense' | 'nidFront' | 'nidBack';
+export const APPLICATION_DOC_LABELS: Record<ApplicationDocKind, string> = {
+  tradeLicense: 'Trade license',
+  nidFront: 'Owner NID (front)',
+  nidBack: 'Owner NID (back)',
+  menu: 'Menu card',
+  logo: 'Logo',
+};
+
+const MAX_SOURCE_BYTES = 12 * 1024 * 1024;
+
+/**
+ * Make a document photo small enough to be stored (each photo is its own database document, max ~240 KB).
+ * Text on a licence / NID stays readable at these sizes.
+ */
+export async function prepareApplicationPhoto(file: File, kind: ApplicationDocKind): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose a photo (JPG, PNG or WebP). PDF files are not supported: take a clear photo or a screenshot.');
+  }
+  if (file.size > MAX_SOURCE_BYTES) throw new Error('Photo is too large (max 12 MB).');
+  const tiers: [number, number][] =
+    kind === 'logo'
+      ? [[600, 0.8], [480, 0.7], [360, 0.6]]
+      : [[1200, 0.72], [1000, 0.62], [850, 0.52], [700, 0.45]];
+  for (const [size, quality] of tiers) {
+    const r = await compressImageFile(file, size, size, quality);
+    if (r.sizeKb <= 235) return r.dataUrl;
+  }
+  throw new Error('This photo is too detailed. Please take a clearer, closer photo and try again.');
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -31,8 +65,28 @@ function assertContact(name: string, owner: string, phone: string, email: string
 /** The full application form of the partner portal (/partner/apply). Returns the application number. */
 export async function submitRestaurantApplication(d: MultiStepPartnerApplication): Promise<string> {
   assertContact(d.restaurantName, d.ownerName, d.phone, d.email);
+  if (!isValidNidNumber(d.nidNumber)) throw new Error('Please enter the owner NID number (10, 13 or 17 digits).');
+  if (!d.tradeLicenseImage) throw new Error('Please attach a photo of the trade license.');
+  if (!d.nidFrontImage || !d.nidBackImage) throw new Error('Please attach the front and back photo of the owner NID.');
+  if (clip(d.payoutAccount, 40).length < 5 || !clip(d.payoutHolder, 100)) {
+    throw new Error('Please enter the account holder name and the payout account number.');
+  }
+  const photos: { kind: ApplicationDocKind; image: string }[] = (
+    [
+      ['tradeLicense', d.tradeLicenseImage],
+      ['nidFront', d.nidFrontImage],
+      ['nidBack', d.nidBackImage],
+      ['menu', d.menuImage],
+      ['logo', d.logoImage],
+    ] as [ApplicationDocKind, string][]
+  )
+    .filter(([, image]) => !!image)
+    .map(([kind, image]) => ({ kind, image }));
+
   const id = newApplicationId();
-  await setDoc(doc(db, RESTAURANT_APPLICATIONS_COLLECTION, id), {
+  // The application and its photos are saved together: either all of it arrives, or none of it.
+  const batch = writeBatch(db);
+  batch.set(doc(db, RESTAURANT_APPLICATIONS_COLLECTION, id), {
     id,
     status: 'Pending',
     source: 'partner-portal',
@@ -47,13 +101,30 @@ export async function submitRestaurantApplication(d: MultiStepPartnerApplication
     category: clip(d.category, 60),
     businessType: clip(d.businessType, 60),
     tradeLicenseNumber: clip(d.tradeLicenseNumber, 60),
+    nidNumber: normalizeNidValue(d.nidNumber).slice(0, 40),
     businessDescription: clip(d.businessDescription, 500),
     employeeCount: clip(d.employeeCount, 20),
     yearsInOperation: clip(d.yearsInOperation, 30),
     description: clip(d.description, 500),
     openingHoursSummary: clip(d.openingHoursSummary, 60),
     averagePrepTime: clip(d.averagePrepTime, 30),
+    payoutMethod: ['bkash', 'nagad', 'rocket', 'bank'].includes(d.payoutMethod) ? d.payoutMethod : 'bkash',
+    payoutHolder: clip(d.payoutHolder, 100),
+    payoutAccount: clip(d.payoutAccount, 40),
+    payoutBankName: clip(d.payoutBankName, 100),
+    payoutBranch: clip(d.payoutBranch, 100),
+    docsCount: photos.length,
   });
+  const now = Date.now();
+  photos.forEach(p =>
+    batch.set(doc(db, RESTAURANT_APPLICATION_DOCS_COLLECTION, `${id}__${p.kind}`), {
+      appId: id,
+      kind: p.kind,
+      image: p.image,
+      createdAt: now,
+    })
+  );
+  await batch.commit();
   return id;
 }
 
@@ -79,7 +150,11 @@ export async function submitQuickRestaurantApplication(p: QuickPartnerApplicatio
   return id;
 }
 
+const PAYOUT_LABELS: Record<string, string> = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', bank: 'Bank account' };
+
 function toAdminApplication(d: any): AdminRestaurantApplication {
+  const payoutMethod = PAYOUT_LABELS[d.payoutMethod] || '';
+  const docsCount = typeof d.docsCount === 'number' ? d.docsCount : 0;
   return {
     id: d.id,
     restaurantName: d.restaurantName || '',
@@ -90,15 +165,38 @@ function toAdminApplication(d: any): AdminRestaurantApplication {
     address: d.address || '',
     cuisine: Array.isArray(d.cuisine) ? d.cuisine : [],
     tradeLicenseNumber: d.tradeLicenseNumber || '',
-    nidNumber: '',
-    bankAccount: '',
+    nidNumber: d.nidNumber || '',
+    bankAccount: d.payoutAccount ? `${payoutMethod} ${d.payoutAccount}` : '',
     submittedAt: typeof d.submittedAtMs === 'number' ? new Date(d.submittedAtMs).toLocaleString() : '',
-    // Documents are not uploaded on the form (the admin collects and checks them).
-    documents: { tradeLicense: false, nid: false, menuCard: false, taxCertificate: false },
+    // The photos are loaded on demand (getRestaurantApplicationDocs); this only says whether any were sent.
+    documents: { tradeLicense: docsCount > 0, nid: docsCount > 0, menuCard: false, taxCertificate: false },
     status: d.status || 'Pending',
     notes: d.notes || d.businessDescription || undefined,
     rejectionReason: d.rejectionReason || undefined,
+    payoutMethod: d.payoutMethod || '',
+    payoutHolder: d.payoutHolder || '',
+    payoutAccount: d.payoutAccount || '',
+    payoutBankName: d.payoutBankName || '',
+    payoutBranch: d.payoutBranch || '',
+    docsCount,
   };
+}
+
+/** Admin / staff only: the photos of one application (a kind that was not sent is simply missing). */
+export async function getRestaurantApplicationDocs(appId: string): Promise<Partial<Record<ApplicationDocKind, string>>> {
+  const kinds: ApplicationDocKind[] = ['tradeLicense', 'nidFront', 'nidBack', 'menu', 'logo'];
+  const out: Partial<Record<ApplicationDocKind, string>> = {};
+  await Promise.all(
+    kinds.map(async kind => {
+      try {
+        const snap = await getDoc(doc(db, RESTAURANT_APPLICATION_DOCS_COLLECTION, `${appId}__${kind}`));
+        if (snap.exists()) out[kind] = String((snap.data() as any).image || '');
+      } catch (e) {
+        console.warn('Could not read application photo', kind, e);
+      }
+    })
+  );
+  return out;
 }
 
 /** Admin / staff only (needs their sign-in). Newest first. */

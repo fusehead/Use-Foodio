@@ -12,18 +12,18 @@ import {
   Volume2,
 } from 'lucide-react';
 import { isSoundOn, setSoundOn, playAlert } from '../../services/alertSound';
+import { changeOwnPortalPassword } from '../../services/portalAuth';
 
 export const PartnerSettingsPage: React.FC = () => {
-  const { restaurant, updateRestaurant } = usePartner();
+  const { restaurant, updateRestaurant, notificationPrefs, updateNotificationPrefs } = usePartner();
 
   const [ownerName, setOwnerName] = useState(restaurant.ownerName);
   const [email, setEmail] = useState(restaurant.email);
   const [phone, setPhone] = useState(restaurant.phone);
 
   // Notification preferences
-  const [orderNotif, setOrderNotif] = useState(true);
-  const [promoNotif, setPromoNotif] = useState(true);
-  const [announceNotif, setAnnounceNotif] = useState(true);
+  const [orderNotif, setOrderNotif] = useState(notificationPrefs.orderNotif);
+  React.useEffect(() => setOrderNotif(notificationPrefs.orderNotif), [notificationPrefs.orderNotif]);
 
   // Business preferences
   const [kitchenChime, setKitchenChimeState] = useState(() => isSoundOn('partner'));
@@ -32,7 +32,6 @@ export const PartnerSettingsPage: React.FC = () => {
     setSoundOn('partner', on);
     if (on) playAlert('order');
   };
-  const [autoPrintTicket, setAutoPrintTicket] = useState(false);
 
   // Password Modal
   const [passModalOpen, setPassModalOpen] = useState(false);
@@ -40,34 +39,60 @@ export const PartnerSettingsPage: React.FC = () => {
   const [newPass, setNewPass] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
   const [passSuccess, setPassSuccess] = useState(false);
+  const [passBusy, setPassBusy] = useState(false);
+  const [passError, setPassError] = useState('');
+  const [saveError, setSaveError] = useState('');
 
   const [toast, setToast] = useState(false);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateRestaurant({
-      ownerName,
-      email,
-      phone,
-    });
-    setToast(true);
-    setTimeout(() => setToast(false), 2500);
+    setSaveError('');
+    try {
+      await updateNotificationPrefs({ orderNotif });
+      updateRestaurant({
+        ownerName,
+        email,
+        phone,
+      });
+      setToast(true);
+      setTimeout(() => setToast(false), 2500);
+    } catch (err: any) {
+      setSaveError(`Could not save: ${err?.code || err?.message || err}`);
+    }
   };
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPassError('');
     if (!newPass || newPass !== confirmPass) {
-      alert('Passwords do not match.');
+      setPassError('The two new passwords do not match.');
       return;
     }
-    setPassSuccess(true);
-    setTimeout(() => {
-      setPassSuccess(false);
-      setPassModalOpen(false);
-      setCurrentPass('');
-      setNewPass('');
-      setConfirmPass('');
-    }, 1200);
+    setPassBusy(true);
+    try {
+      // Real change: asks Firebase to re-check the current password, then sets the new one.
+      await changeOwnPortalPassword(currentPass, newPass);
+      setPassSuccess(true);
+      setTimeout(() => {
+        setPassSuccess(false);
+        setPassModalOpen(false);
+        setCurrentPass('');
+        setNewPass('');
+        setConfirmPass('');
+      }, 1500);
+    } catch (err: any) {
+      const code = err?.code || '';
+      setPassError(
+        code === 'auth/wrong-password' || code === 'auth/invalid-credential'
+          ? 'Your current password is not correct.'
+          : code === 'auth/too-many-requests'
+            ? 'Too many tries. Please wait a few minutes and try again.'
+            : err?.message || 'Could not change the password. Please try again.'
+      );
+    } finally {
+      setPassBusy(false);
+    }
   };
 
   return (
@@ -89,6 +114,7 @@ export const PartnerSettingsPage: React.FC = () => {
           </p>
         </div>
 
+        {saveError && <p className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-bold text-rose-700">{saveError}</p>}
         <form onSubmit={handleSave} className="space-y-6">
           {/* Section 1: Merchant Account */}
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-4">
@@ -178,21 +204,6 @@ export const PartnerSettingsPage: React.FC = () => {
                   className="rounded text-[#FF3B14] focus:ring-[#FF3B14] h-4 w-4"
                 />
               </label>
-
-              <label className="flex items-center justify-between p-3 rounded-2xl hover:bg-neutral-50 cursor-pointer">
-                <div>
-                  <strong className="text-neutral-900 block">Auto-Print Kitchen Slip</strong>
-                  <span className="text-neutral-500 block text-[11px] mt-0.5">
-                    Automatically send ticket to 58mm/80mm thermal receipt printer (hardware demo).
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={autoPrintTicket}
-                  onChange={e => setAutoPrintTicket(e.target.checked)}
-                  className="rounded text-[#FF3B14] focus:ring-[#FF3B14] h-4 w-4"
-                />
-              </label>
             </div>
           </div>
 
@@ -208,43 +219,13 @@ export const PartnerSettingsPage: React.FC = () => {
                 <div>
                   <strong className="text-neutral-900 block">Order Status & Cancellation Alerts</strong>
                   <span className="text-neutral-500 block text-[11px] mt-0.5">
-                    Instant notifications when orders are cancelled by customer or support.
+                    Show new orders and cancellations in your notification bell. Saved to your account, so it is the same on every phone and browser.
                   </span>
                 </div>
                 <input
                   type="checkbox"
                   checked={orderNotif}
                   onChange={e => setOrderNotif(e.target.checked)}
-                  className="rounded text-[#FF3B14] focus:ring-[#FF3B14] h-4 w-4"
-                />
-              </label>
-
-              <label className="flex items-center justify-between p-3 rounded-2xl hover:bg-neutral-50 cursor-pointer">
-                <div>
-                  <strong className="text-neutral-900 block">Bangladesh Campaign & Promotions</strong>
-                  <span className="text-neutral-500 block text-[11px] mt-0.5">
-                    Alerts about weekend banner deals, festive campaigns, and discount co-funding.
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={promoNotif}
-                  onChange={e => setPromoNotif(e.target.checked)}
-                  className="rounded text-[#FF3B14] focus:ring-[#FF3B14] h-4 w-4"
-                />
-              </label>
-
-              <label className="flex items-center justify-between p-3 rounded-2xl hover:bg-neutral-50 cursor-pointer">
-                <div>
-                  <strong className="text-neutral-900 block">Platform System Announcements</strong>
-                  <span className="text-neutral-500 block text-[11px] mt-0.5">
-                    Maintenance notices and merchant app version updates.
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={announceNotif}
-                  onChange={e => setAnnounceNotif(e.target.checked)}
                   className="rounded text-[#FF3B14] focus:ring-[#FF3B14] h-4 w-4"
                 />
               </label>
@@ -277,6 +258,7 @@ export const PartnerSettingsPage: React.FC = () => {
                 </div>
               ) : (
                 <form onSubmit={handlePasswordSubmit} className="space-y-3 text-xs">
+                  {passError && <p className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 font-bold">{passError}</p>}
                   <div>
                     <label className="block font-bold text-neutral-700 mb-1">
                       Current Password
@@ -329,8 +311,9 @@ export const PartnerSettingsPage: React.FC = () => {
                       type="submit"
                       variant="primary"
                       size="sm"
+                      disabled={passBusy}
                     >
-                      Update Password
+                      {passBusy ? 'Updating...' : 'Update Password'}
                     </Button>
                   </div>
                 </form>

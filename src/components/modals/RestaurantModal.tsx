@@ -51,7 +51,8 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
           <div className="absolute bottom-4 left-4 right-4 text-white">
             <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-medium">
               <span className="flex items-center gap-1 bg-amber-500 text-white px-2 py-0.5 rounded-md font-bold">
-                <Star className="w-3.5 h-3.5 fill-current" /> {restaurant.rating} ({restaurant.reviewCount})
+                <Star className="w-3.5 h-3.5 fill-current" />{' '}
+                {restaurant.reviewCount > 0 ? `${restaurant.rating.toFixed(1)} (${restaurant.reviewCount})` : 'New'}
               </span>
               <span className="flex items-center gap-1 bg-black/50 backdrop-blur-md px-2.5 py-0.5 rounded-md">
                 <Clock className="w-3.5 h-3.5" /> {restaurant.deliveryTime}

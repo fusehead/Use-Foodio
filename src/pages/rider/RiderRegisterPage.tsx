@@ -229,7 +229,7 @@ export const RiderRegisterPage: React.FC = () => {
 
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-neutral-500">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Demo Account Creation • Bangladesh Fleet</span>
+          <span>Foodio Riders • Bangladesh Fleet</span>
         </div>
       </div>
     </div>

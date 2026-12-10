@@ -5,6 +5,11 @@ import { AdminLayout } from '../../components/admin/AdminLayout';
 import { AdminStatusBadge } from '../../components/admin/AdminStatusBadge';
 import { RejectReasonModal } from '../../components/admin/AdminModals';
 import {
+  getRestaurantApplicationDocs,
+  APPLICATION_DOC_LABELS,
+  ApplicationDocKind,
+} from '../../services/restaurantApplications';
+import {
   FileCheck2,
   Store,
   Phone,
@@ -22,6 +27,21 @@ export const AdminRestaurantApplicationsPage: React.FC = () => {
     approveRestaurantApplication,
     rejectRestaurantApplication,
   } = useAdmin();
+
+  // Document photos are loaded only when the admin asks (they are big).
+  const [docs, setDocs] = useState<Record<string, Partial<Record<ApplicationDocKind, string>>>>({});
+  const [loadingDocs, setLoadingDocs] = useState<string>('');
+  const [viewer, setViewer] = useState<{ src: string; title: string } | null>(null);
+
+  const loadDocs = async (appId: string) => {
+    setLoadingDocs(appId);
+    try {
+      const d = await getRestaurantApplicationDocs(appId);
+      setDocs(prev => ({ ...prev, [appId]: d }));
+    } finally {
+      setLoadingDocs('');
+    }
+  };
 
   const [rejectModal, setRejectModal] = useState<{ open: boolean; id: string; name: string }>({
     open: false,
@@ -106,19 +126,61 @@ export const AdminRestaurantApplicationsPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <span className="text-neutral-500 block mb-1">Submitted Documents:</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${app.documents.tradeLicense ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
-                        Trade License {app.documents.tradeLicense ? '✓' : '✗'}
-                      </span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${app.documents.nid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
-                        NID Card {app.documents.nid ? '✓' : '✗'}
-                      </span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${app.documents.menuCard ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
-                        Menu {app.documents.menuCard ? '✓' : '✗'}
-                      </span>
-                    </div>
+                    <span className="text-neutral-500 block">Payout:</span>
+                    <span className="text-white font-medium">
+                      {app.payoutMethod ? app.payoutMethod.toUpperCase() : '-'} {app.payoutAccount}
+                    </span>
+                    {app.payoutHolder && <span className="text-neutral-400 block">Holder: {app.payoutHolder}</span>}
+                    {app.payoutMethod === 'bank' && (app.payoutBankName || app.payoutBranch) && (
+                      <span className="text-neutral-400 block">{[app.payoutBankName, app.payoutBranch].filter(Boolean).join(', ')}</span>
+                    )}
+                    <span className="text-neutral-500 block mt-1">E-mail (login is sent here):</span>
+                    <span className="text-neutral-300 break-all">{app.email || '-'}</span>
                   </div>
+                </div>
+
+                {/* Documents */}
+                <div className="rounded-2xl bg-neutral-950 border border-neutral-800 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-bold text-white">
+                      Documents sent: {app.docsCount ? `${app.docsCount} photo${app.docsCount > 1 ? 's' : ''}` : 'none'}
+                    </span>
+                    {!!app.docsCount && !docs[app.id] && (
+                      <button
+                        type="button"
+                        onClick={() => loadDocs(app.id)}
+                        disabled={loadingDocs === app.id}
+                        className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        {loadingDocs === app.id ? 'Loading...' : 'View documents'}
+                      </button>
+                    )}
+                  </div>
+                  {docs[app.id] && (
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                      {(['tradeLicense', 'nidFront', 'nidBack', 'menu', 'logo'] as ApplicationDocKind[]).map(kind => {
+                        const src = docs[app.id]?.[kind];
+                        return (
+                          <div key={kind} className="space-y-1">
+                            <div className="text-[10px] font-bold text-neutral-400">{APPLICATION_DOC_LABELS[kind]}</div>
+                            {src ? (
+                              <button
+                                type="button"
+                                onClick={() => setViewer({ src, title: `${app.restaurantName} - ${APPLICATION_DOC_LABELS[kind]}` })}
+                                className="block w-full cursor-zoom-in"
+                              >
+                                <img src={src} alt={APPLICATION_DOC_LABELS[kind]} className="w-full h-24 object-cover rounded-xl border border-neutral-700" />
+                              </button>
+                            ) : (
+                              <div className="w-full h-24 rounded-xl border border-dashed border-neutral-700 flex items-center justify-center text-[10px] text-neutral-500">
+                                Not sent
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {app.rejectionReason && (
@@ -151,6 +213,13 @@ export const AdminRestaurantApplicationsPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {viewer && (
+        <div className="fixed inset-0 z-[100] bg-black/90 flex flex-col items-center justify-center p-4" onClick={() => setViewer(null)}>
+          <div className="text-xs font-bold text-white mb-3">{viewer.title} (click anywhere to close)</div>
+          <img src={viewer.src} alt={viewer.title} className="max-w-full max-h-[85vh] object-contain rounded-xl" />
+        </div>
+      )}
 
       {/* Reject Reason Modal */}
       <RejectReasonModal

@@ -412,7 +412,7 @@ export const AdminOrderDetailPage: React.FC = () => {
         onCancel={() => setCancelModalOpen(false)}
       />
 
-      {/* Simulated Call Modal */}
+      {/* Call dialog (opens the phone dialer) */}
       {callModal.open && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 max-w-sm w-full text-center space-y-4">

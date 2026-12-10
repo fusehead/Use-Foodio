@@ -132,10 +132,14 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({ restaurant, onCl
             {/* Rating */}
             <div className="flex items-center gap-1 font-bold text-neutral-900">
               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span>{restaurant.rating.toFixed(1)}</span>
-              <span className="text-[11px] text-neutral-400 font-normal">
-                ({restaurant.reviewCount})
-              </span>
+              {restaurant.reviewCount > 0 ? (
+                <>
+                  <span>{restaurant.rating.toFixed(1)}</span>
+                  <span className="text-[11px] text-neutral-400 font-normal">({restaurant.reviewCount})</span>
+                </>
+              ) : (
+                <span>New</span>
+              )}
             </div>
 
             {/* Delivery Time */}

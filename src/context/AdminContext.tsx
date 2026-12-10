@@ -17,7 +17,6 @@ import {
   AdminCustomer,
   AdminDelivery,
   AdminPayment,
-  AdminSettlement,
   AdminReview,
   AdminOffer,
   AdminCategory,
@@ -29,7 +28,7 @@ import {
 import { MenuItem } from '../types';
 import { subscribeAllRiderReviews, summarizeReviews } from '../services/riderReviews';
 import { randomPassword } from '../services/randomPassword';
-import { queueRiderWelcomeEmail, isValidEmail } from '../services/mailQueue';
+import { queueRiderWelcomeEmail, queueRestaurantWelcomeEmail, isValidEmail } from '../services/mailQueue';
 import { subscribeAvailableDeliveries } from '../services/orderSync';
 import { ADMIN_ALERT_AFTER_MIN, waitingSinceOf } from '../services/dispatch';
 import { subscribeRiderApplications, setRiderApplicationStatus } from '../services/riderApplications';
@@ -54,7 +53,6 @@ import {
   updateMenuItemInStore,
   deleteMenuItemFromStore,
   clearAllRestaurantsFromStore,
-  loadSampleDemoRestaurant,
   toAdminRestaurant,
 } from '../services/restaurantStorage';
 import {
@@ -65,25 +63,24 @@ import {
   RiderAccountLive,
   portalErrorMessage,
   migrateLegacyPortalAccounts,
+  setPortalStatus,
 } from '../services/portalAuth';
+import { initialAdminUser, initialCategories, initialServiceAreas, initialPlatformSettings } from '../data/adminData';
 import {
-  initialAdminUser,
-  initialOrders,
-  initialRestaurants,
-  initialRestaurantApplications,
-  initialRiders,
-  initialRiderApplications,
-  initialCustomers,
-  initialDeliveries,
-  initialSettlements,
-  initialReviews,
-  initialOffers,
-  initialCategories,
-  initialServiceAreas,
-  initialPlatformNotifications,
-  initialActivityLogs,
-  initialPlatformSettings,
-} from '../data/adminData';
+  subscribePlatformSettings,
+  savePlatformSettings,
+  subscribeAdminSecrets,
+  subscribeCategories,
+  saveCategory,
+  removeCategory,
+  seedCategoriesOnce,
+  subscribeActivityLogs,
+  writeActivityLog,
+  subscribeAdminOffers,
+  subscribePushHistory,
+} from '../services/platformStore';
+import { haversineKm } from '../services/nearby';
+import { subscribeAllRestaurantReviews, setRestaurantReviewStatus, RestaurantReview } from '../services/restaurantReviews';
 
 export interface StuckOrder {
   orderId: string;
@@ -104,7 +101,6 @@ interface AdminContextType {
   isSuperAdmin: boolean;
   /** Staff may see Payments / Payouts / Revenue / Settlements only if Finance or Operations Manager. */
   canSeeFinance: boolean;
-  switchRole: (role: AdminRole) => void;
 
   orders: AdminOrder[];
   restaurants: AdminRestaurant[];
@@ -115,7 +111,6 @@ interface AdminContextType {
   stuckOrders: StuckOrder[];
   customers: AdminCustomer[];
   deliveries: AdminDelivery[];
-  settlements: AdminSettlement[];
   reviews: AdminReview[];
   offers: AdminOffer[];
   categories: AdminCategory[];
@@ -144,7 +139,10 @@ interface AdminContextType {
     deliveryFee?: number;
     minimumOrder?: number;
     menu?: MenuItem[];
-  }) => AdminRestaurant;
+    password?: string;
+    payoutMethod?: string;
+    payoutAccount?: string;
+  }, opts?: { onLogin?: (created: boolean) => void }) => AdminRestaurant;
   updateRestaurant: (id: string, updates: Partial<AdminRestaurant>) => void;
   deleteRestaurant: (id: string) => void;
   addMenuItemToRestaurant: (restaurantId: string, item: Omit<MenuItem, 'id' | 'restaurantId' | 'restaurantName'>) => MenuItem | null;
@@ -154,12 +152,10 @@ interface AdminContextType {
   deleteMenuItem: (restaurantId: string, itemId: string) => void;
   getRestaurantMenu: (restaurantId: string) => MenuItem[];
   clearAllRestaurants: () => void;
-  loadSampleRestaurant: () => void;
   approveRiderApplication: (appId: string) => void;
   rejectRiderApplication: (appId: string, reason: string) => void;
   updateRiderStatus: (riderId: string, status: AdminRider['status'], reason?: string) => void;
   updateCustomerStatus: (customerId: string, status: AdminCustomer['status']) => void;
-  processSettlement: (settlementId: string) => void;
   moderateReview: (reviewId: string, status: AdminReview['status']) => void;
   createOffer: (offer: Omit<AdminOffer, 'id' | 'usageCount'>) => void;
   /** Adds the built-in launch codes (WELCOME20, FREEDEL, STUDENT15, FEAST100) that are not in the list yet. Returns how many were added. */
@@ -171,12 +167,8 @@ interface AdminContextType {
   deleteCategory: (categoryId: string) => void;
   updateServiceArea: (areaId: string, status: AdminServiceArea['status'], deliveryAvailable: boolean) => void;
   sendPlatformNotification: (notif: Omit<AdminPlatformNotification, 'id' | 'sentAt' | 'status'>) => void;
-  updateSettings: (newSettings: AdminPlatformSettings) => void;
-
-  // Simulation & Reset
-  simulateNewOrder: () => void;
-  simulateAdvanceWorkflow: (orderId: string) => void;
-  simulateResetDemo: () => void;
+  /** Saves to Firestore. Rejects if the write is refused. */
+  updateSettings: (newSettings: AdminPlatformSettings) => Promise<void>;
 
   // Finders
   getOrderById: (id: string) => AdminOrder | undefined;
@@ -261,13 +253,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
-  const [currentAdmin, setCurrentAdmin] = useState<AdminUser>(() => {
-    const saved = localStorage.getItem('foodio_admin_profile');
-    return saved ? JSON.parse(saved) : initialAdminUser;
-  });
+  const [currentAdmin, setCurrentAdmin] = useState<AdminUser>(initialAdminUser);
 
   // Orders come ONLY from Firestore (real customer orders). Nothing is cached in the browser.
-  const [orders, setOrders] = useState<AdminOrder[]>(initialOrders);
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
 
   const [restaurants, setRestaurants] = useState<AdminRestaurant[]>(() => {
     const stored = getStoredRestaurants();
@@ -326,10 +315,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Restaurant applications are sent from the website / partner portal and live in Firestore (restaurantApplications).
   const [restaurantApplications, setRestaurantApplications] = useState<RestaurantApplication[]>([]);
 
-  const [riders, setRiders] = useState<AdminRider[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_riders');
-    return saved ? JSON.parse(saved) : initialRiders;
-  });
+  // Riders come from the cloud (Firebase accounts, see `riderAccounts` below). Nothing is kept in the browser.
+  const [riders, setRiders] = useState<AdminRider[]>([]);
 
   // Rider applications are sent by riders from the website / rider portal and live in Firestore (riderApplications).
   // They are loaded below once the admin / staff member is signed in (the rules only let them read the list).
@@ -418,49 +405,77 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     backfillApplicantKeys(riderApplications).catch(() => {});
   }, [isAdminAuthenticated, riderApplications]);
 
-  const [deliveries, setDeliveries] = useState<AdminDelivery[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_deliveries');
-    return saved ? JSON.parse(saved) : initialDeliveries;
-  });
+  // Reviews: customers' reviews of restaurants (Firestore `restaurantReviews`). Moderation status is saved on the review itself.
+  const [restaurantReviewRows, setRestaurantReviewRows] = useState<RestaurantReview[]>([]);
+  useEffect(() => {
+    if (!isAdminAuthenticated) { setRestaurantReviewRows([]); return; }
+    const u = subscribeAllRestaurantReviews(setRestaurantReviewRows);
+    return () => u();
+  }, [isAdminAuthenticated]);
+  const reviews = useMemo<AdminReview[]>(
+    () =>
+      [...restaurantReviewRows]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map(r => ({
+          id: r.orderId,
+          customerName: r.customerName || 'Customer',
+          restaurantId: r.restaurantId,
+          restaurantName: r.restaurantName || '-',
+          orderId: r.orderId,
+          rating: Number(r.rating) || 0,
+          comment: r.comment || '',
+          date: r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '',
+          status: r.status || 'Published',
+          likes: 0,
+        })) as AdminReview[],
+    [restaurantReviewRows]
+  );
 
-  const [settlements, setSettlements] = useState<AdminSettlement[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_settlements');
-    return saved ? JSON.parse(saved) : initialSettlements;
-  });
+  // Offers: the live `offers` collection in Firestore (the same one the customers' checkout reads).
+  const [offers, setOffers] = useState<AdminOffer[]>([]);
+  useEffect(() => {
+    if (!isAdminAuthenticated) { setOffers([]); return; }
+    const u = subscribeAdminOffers(setOffers);
+    return () => u();
+  }, [isAdminAuthenticated]);
 
-  const [reviews, setReviews] = useState<AdminReview[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_reviews');
-    return saved ? JSON.parse(saved) : initialReviews;
-  });
-
-  const [offers, setOffers] = useState<AdminOffer[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_offers');
-    return saved ? JSON.parse(saved) : initialOffers;
-  });
-
-  const [categories, setCategories] = useState<AdminCategory[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_categories');
-    return saved ? JSON.parse(saved) : initialCategories;
-  });
+  // Categories: Firestore `categories` (seeded once with the default list the first time the admin opens the panel).
+  const [categories, setCategories] = useState<AdminCategory[]>([]);
+  useEffect(() => {
+    if (!isAdminAuthenticated) { setCategories([]); return; }
+    seedCategoriesOnce(initialCategories).catch(err => console.warn('Could not seed categories:', err));
+    const u = subscribeCategories(setCategories);
+    return () => u();
+  }, [isAdminAuthenticated]);
 
   // Service areas: one zone per launch city. The on/off switch lives in Firestore (settings/serviceAreas)
   // so customers see it too; counts are worked out live from restaurants / riders / orders below.
   const cityStates = useCityStates();
 
-  const [notifications, setNotifications] = useState<AdminPlatformNotification[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_notifications');
-    return saved ? JSON.parse(saved) : initialPlatformNotifications;
-  });
+  // Notification history = the push queue in Firestore (what was really sent / scheduled).
+  const [notifications, setNotifications] = useState<AdminPlatformNotification[]>([]);
+  useEffect(() => {
+    if (!isAdminAuthenticated) { setNotifications([]); return; }
+    const u = subscribePushHistory(setNotifications);
+    return () => u();
+  }, [isAdminAuthenticated]);
 
-  const [activityLogs, setActivityLogs] = useState<AdminActivityLog[]>(() => {
-    const saved = localStorage.getItem('foodio_admin_activity_logs');
-    return saved ? JSON.parse(saved) : initialActivityLogs;
-  });
+  // Activity log: Firestore `activityLogs` (real, shared by every admin / staff member).
+  const [activityLogs, setActivityLogs] = useState<AdminActivityLog[]>([]);
+  useEffect(() => {
+    if (!isAdminAuthenticated || !isSuperAdmin) { setActivityLogs([]); return; }
+    const u = subscribeActivityLogs(setActivityLogs);
+    return () => u();
+  }, [isAdminAuthenticated, isSuperAdmin]);
 
-  const [settings, setSettings] = useState<AdminPlatformSettings>(() => {
-    const saved = localStorage.getItem('foodio_admin_settings');
-    return saved ? JSON.parse(saved) : initialPlatformSettings;
-  });
+  // Platform settings: public part + admin-only part live in Firestore. SMS / payment secrets load for the Super Admin.
+  const [settings, setSettings] = useState<AdminPlatformSettings>(initialPlatformSettings);
+  useEffect(() => {
+    if (!isAdminAuthenticated) return;
+    const u1 = subscribePlatformSettings(s => setSettings(prev => ({ ...prev, ...s })));
+    const u2 = isSuperAdmin ? subscribeAdminSecrets() : () => {};
+    return () => { u1(); u2(); };
+  }, [isAdminAuthenticated, isSuperAdmin]);
 
   // Published website details (Firestore) are the source of truth for the general/contact fields
   const publishedContact = useRemoteSiteContact();
@@ -468,56 +483,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!publishedContact) return;
     setSettings(prev => ({ ...prev, general: { ...prev.general, ...publishedContact } }));
   }, [publishedContact]);
-
-  // Sync to local storage for persistence across reloads
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_profile', JSON.stringify(currentAdmin));
-  }, [currentAdmin]);
-
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_restaurants', JSON.stringify(restaurants));
-  }, [restaurants]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_riders', JSON.stringify(riders));
-  }, [riders]);
-
-  useEffect(() => {
-  }, [customers]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_deliveries', JSON.stringify(deliveries));
-  }, [deliveries]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_settlements', JSON.stringify(settlements));
-  }, [settlements]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_reviews', JSON.stringify(reviews));
-  }, [reviews]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_offers', JSON.stringify(offers));
-  }, [offers]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_categories', JSON.stringify(categories));
-  }, [categories]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_notifications', JSON.stringify(notifications));
-  }, [notifications]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_activity_logs', JSON.stringify(activityLogs));
-  }, [activityLogs]);
-
-  useEffect(() => {
-    localStorage.setItem('foodio_admin_settings', JSON.stringify(settings));
-  }, [settings]);
 
   // Log activity helper
   const addLog = (
@@ -527,19 +492,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     entityName: string,
     details: string
   ) => {
-    const newLog: AdminActivityLog = {
-      id: `LOG-${Date.now()}`,
-      timestamp: 'Just now',
-      adminName: currentAdmin.name,
-      adminRole: currentAdmin.role,
-      action,
-      entityType,
-      entityId,
-      entityName,
-      details,
-      ipAddress: '103.114.92.12 (DHAKA/BDIX)',
-    };
-    setActivityLogs(prev => [newLog, ...prev]);
+    if (!isAdminAuthenticated) return;
+    writeActivityLog({ adminName: currentAdmin.name, adminRole: currentAdmin.role, action, entityType, entityId, entityName, details }).catch(err =>
+      console.warn('Could not write the activity log:', err)
+    );
   };
 
   // Auth methods
@@ -569,15 +525,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setIsAdminAuthenticated(false);
     setIsSuperAdmin(false);
     setStaffProfile(null);
-  };
-
-  const switchRole = (role: AdminRole) => {
-    if (!isSuperAdmin) return; // staff cannot change their own role
-    setCurrentAdmin(prev => ({
-      ...prev,
-      role,
-    }));
-    addLog('Role Switched', 'Settings', currentAdmin.id, currentAdmin.name, `Active role switched to ${role} for demo inspection.`);
   };
 
   // Order Operations
@@ -613,17 +560,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         console.warn('Could not update order status in Firestore:', err);
       });
     });
-
-    // Sync delivery status if order is linked
-    if (newStatus === 'DELIVERED' || newStatus === 'CANCELLED') {
-      setDeliveries(prev =>
-        prev.map(del =>
-          del.orderId === orderId
-            ? { ...del, status: newStatus as any, healthStatus: newStatus === 'DELIVERED' ? 'On Time' : 'Problem' }
-            : del
-        )
-      );
-    }
 
     addLog('Updated Order Status', 'Order', orderId, `Order #${orderId}`, `Status changed to ${newStatus}${reason ? ` (${reason})` : ''}`);
   };
@@ -671,23 +607,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       prev.map(r => (r.id === riderId ? { ...r, status: 'On Delivery' } : r))
     );
 
-    // Update or create delivery record
-    setDeliveries(prev =>
-      prev.map(del => {
-        if (del.orderId === orderId) {
-          return {
-            ...del,
-            riderId: targetRider.id,
-            riderName: targetRider.name,
-            riderPhone: targetRider.phone,
-            status: 'ASSIGNED',
-            healthStatus: 'On Time',
-          };
-        }
-        return del;
-      })
-    );
-
     addLog('Assigned Rider', 'Order', orderId, `Order #${orderId}`, `Assigned fleet partner ${targetRider.name} (${targetRider.vehicleType}).`);
   };
 
@@ -696,18 +615,58 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const app = restaurantApplications.find(a => a.id === appId);
     if (!app) return;
 
-    // Create the live restaurant. The location is set automatically from the
-    // district chosen at sign-up, so it appears under that district right away.
-    addRestaurant({
-      name: app.restaurantName,
-      ownerName: app.ownerName,
-      phone: app.phone,
-      email: app.email,
-      area: app.area,
-      address: app.address,
-      cuisine: app.cuisine,
-      commissionRate: 15,
-    });
+    // Create the live restaurant. The location is set automatically from the district chosen at sign-up,
+    // so it appears under that district right away.
+    // SECURITY: a random one-time password (never a shared default); the restaurant must choose its own at the first sign-in.
+    const tempPassword = randomPassword(10);
+    const payoutLabels: Record<string, string> = { bkash: 'bKash Merchant', nagad: 'Nagad Merchant', rocket: 'Rocket', bank: 'Bank account' };
+    const payoutAccount = app.payoutAccount
+      ? app.payoutMethod === 'bank'
+        ? [app.payoutAccount, app.payoutBankName, app.payoutBranch].filter(Boolean).join(' · ')
+        : app.payoutAccount
+      : undefined;
+    const created = addRestaurant(
+      {
+        name: app.restaurantName,
+        ownerName: app.ownerName,
+        phone: app.phone,
+        email: app.email,
+        area: app.area,
+        address: app.address,
+        cuisine: app.cuisine,
+        commissionRate: settings.commission.defaultRestaurantCommission,
+        password: tempPassword,
+        payoutMethod: app.payoutMethod ? payoutLabels[app.payoutMethod] : undefined,
+        payoutAccount,
+      },
+      {
+        // Runs when the partner login really exists. Sends the welcome e-mail (Phone + one-time password).
+        onLogin: async isNewLogin => {
+          const email = (app.email || '').trim();
+          let mailNote = 'No e-mail was sent (this application has no e-mail address).';
+          if (isNewLogin && isValidEmail(email)) {
+            try {
+              await queueRestaurantWelcomeEmail({
+                to: email,
+                name: app.ownerName,
+                restaurantName: app.restaurantName,
+                restaurantId: created.id,
+                phone: app.phone,
+                password: tempPassword,
+              });
+              mailNote = `A welcome e-mail with the login details is being sent to ${email}.`;
+              addLog('Welcome e-mail queued', 'Restaurant', created.id, app.restaurantName, `Welcome e-mail with login queued for ${email}.`);
+            } catch (mailErr) {
+              console.warn('Could not queue the welcome e-mail:', mailErr);
+              mailNote = 'The welcome e-mail could NOT be queued. Please give the details to the restaurant yourself.';
+            }
+          } else if (!isNewLogin) {
+            mailNote = 'This restaurant already had a login, so the password above was not changed and no e-mail was sent.';
+          }
+          window.alert(`Restaurant login created for ${app.restaurantName}.\n\nLogin (phone): ${app.phone}\nPassword: ${tempPassword}\n\n${mailNote}\nThis is a ONE-TIME password: the restaurant is asked to set its own new password at the first sign-in. It is not shown again.`);
+        },
+      }
+    );
 
     setRestaurantApplications(prev =>
       prev.map(a => (a.id === appId ? { ...a, status: 'Approved' } : a))
@@ -745,18 +704,25 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     addLog(`Changed Restaurant Status to ${status}`, 'Restaurant', restaurantId, rest?.name || restaurantId, reason || 'Admin status override');
   };
 
-  const addRestaurant = (input: Parameters<typeof addRestaurantToStore>[0]): AdminRestaurant => {
-    const created = addRestaurantToStore(input);
+  const addRestaurant = (
+    input: Parameters<typeof addRestaurantToStore>[0] & { payoutMethod?: string; payoutAccount?: string },
+    opts?: { onLogin?: (created: boolean) => void }
+  ): AdminRestaurant => {
+    const created = addRestaurantToStore({
+      ...input,
+      deliveryFee: input.deliveryFee ?? settings.delivery.baseDeliveryFee,
+      minimumOrder: input.minimumOrder ?? settings.orders.minimumOrderAmount,
+    });
     const adminRest = toAdminRestaurant(created, {
       ownerName: input.ownerName || 'Merchant Partner',
       email: input.email || `${created.slug}@foodio.partner`,
-      commissionRate: input.commissionRate ?? 15,
-      payoutMethod: 'bKash Merchant',
-      payoutAccount: input.phone,
+      commissionRate: input.commissionRate ?? settings.commission.defaultRestaurantCommission,
+      payoutMethod: input.payoutMethod || 'bKash Merchant',
+      payoutAccount: input.payoutAccount || input.phone,
     });
     setRestaurants(prev => [adminRest, ...prev.filter(r => r.id !== adminRest.id)]);
     // Commission % lives in an admin-only collection so the restaurant's portal shows the same number
-    saveCommissionRate(created.id, input.commissionRate ?? 15).catch(err =>
+    saveCommissionRate(created.id, input.commissionRate ?? settings.commission.defaultRestaurantCommission).catch(err =>
       console.warn('Could not save the commission rate:', err)
     );
     
@@ -771,6 +737,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       email: input.email || `${created.slug}@foodio.partner`,
       password: (input as any).password || randomPassword(10),
       status: 'Active',
+    }).then(({ created: isNew }) => {
+      opts?.onLogin?.(isNew);
     }).catch(err => {
       console.warn('Could not create the partner login:', err);
       addLog(
@@ -857,13 +825,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     clearAllRestaurantsFromStore();
     setRestaurants([]);
     addLog('Cleared All Restaurants', 'Restaurant', 'ALL', 'Catalog Reset', 'All restaurants wiped for clean launch state');
-  };
-
-  const loadSampleRestaurant = () => {
-    const sample = loadSampleDemoRestaurant();
-    const adminRest = toAdminRestaurant(sample);
-    setRestaurants(prev => [adminRest, ...prev.filter(r => r.id !== adminRest.id)]);
-    addLog('Loaded Sample Restaurant', 'Restaurant', sample.id, sample.name, 'Sample demo restaurant loaded');
   };
 
   // Rider Operations
@@ -971,6 +932,14 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setRiders(prev =>
       prev.map(r => (r.id === riderId ? { ...r, status, rejectionReason: reason } : r))
     );
+    // Suspend / re-activate is a real account switch in the cloud: a suspended rider can no longer sign in or take orders.
+    const acc = (riderAccounts || []).find(a => (a.riderId || a.id).toLowerCase() === riderId.toLowerCase());
+    const wasSuspended = acc?.status === 'Suspended';
+    if (acc && (status === 'Suspended' || wasSuspended)) {
+      setPortalStatus('rider', acc, status === 'Suspended' ? 'Suspended' : 'Active').catch(err =>
+        window.alert('Could not save the rider status to the cloud: ' + (err?.message || err))
+      );
+    }
     const r = riders.find(x => x.id === riderId);
     addLog(`Changed Rider Status to ${status}`, 'Rider', riderId, r?.name || riderId, reason || 'Admin fleet status change');
   };
@@ -987,33 +956,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     addLog(`Changed Customer Status to ${status}`, 'Customer', customerId, c?.name || customerId, `Account status updated to ${status}.`);
   };
 
-  // Settlement Operations
-  const processSettlement = (settlementId: string) => {
-    setSettlements(prev =>
-      prev.map(s =>
-        s.id === settlementId
-          ? {
-              ...s,
-              status: 'Completed',
-              processedAt: 'Just now',
-              referenceNumber: `TXN-${Math.floor(1000000 + Math.random() * 9000000)}`,
-            }
-          : s
-      )
-    );
-    const s = settlements.find(x => x.id === settlementId);
-    addLog('Settlement Disbursed', 'Settlement', settlementId, s?.settlementNumber || settlementId, `Disbursed ৳${s?.netAmount.toLocaleString()} to ${s?.entityName}.`);
-  };
-
-  // Review Moderation
+  // Review moderation: the status is saved in Firestore (reviewModeration/{orderId}).
   const moderateReview = (reviewId: string, status: AdminReview['status']) => {
-    setReviews(prev =>
-      prev.map(r => (r.id === reviewId ? { ...r, status } : r))
-    );
-    addLog(`Moderated Review`, 'Order', reviewId, `Review #${reviewId}`, `Status changed to ${status}.`);
+    setRestaurantReviewStatus(reviewId, status).catch(err => window.alert('Could not save the review status to the cloud: ' + (err?.message || err)));
+    addLog('Moderated Review', 'Order', reviewId, `Review #${reviewId}`, `Status changed to ${status}.`);
   };
 
-  // Offers: also published to Firestore (offers/{CODE}) so the checkout can use them.
+  // Offers live in Firestore (offers/{CODE}); the list below updates from there.
   const toPromoDef = (o: AdminOffer): PromoDef => ({
     code: o.code,
     title: o.title,
@@ -1021,7 +970,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     discountAmount: o.discountAmount,
     minOrder: o.minOrder,
     maxDiscount: o.maxDiscount,
-    restaurantId: o.restaurantName ? restaurants.find(r => r.name === o.restaurantName)?.id : undefined,
+    restaurantId: o.restaurantId || (o.restaurantName ? restaurants.find(r => r.name === o.restaurantName)?.id : undefined),
     restaurantName: o.restaurantName,
     startDate: o.startDate,
     endDate: o.endDate,
@@ -1029,19 +978,12 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     usageLimit: o.usageLimit,
     listed: true,
   });
-  const pushOffer = (o: AdminOffer, warn = false) => {
+  const pushOffer = (o: AdminOffer, _warn = true) => {
     publishOffer(toPromoDef(o)).catch(err => {
       console.warn('Could not publish offer:', err);
-      if (warn) alert('The promo was saved here but could NOT be published for customers (' + (err?.message || err) + '). Make sure you are logged in as admin and the Firestore rules are published.');
+      alert('The promo could NOT be saved (' + (err?.message || err) + '). Make sure you are logged in as admin and the Firestore rules are published.');
     });
   };
-
-  // Make sure every offer in the admin list is live for customers (covers offers created before this version).
-  useEffect(() => {
-    if (!isAdminAuthenticated) return;
-    offers.forEach(o => pushOffer(o));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdminAuthenticated]);
 
   // How many customers have used each code (live)
   const [promoUsage, setPromoUsage] = useState<Record<string, number>>({});
@@ -1056,14 +998,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const createOffer = (offerData: Omit<AdminOffer, 'id' | 'usageCount'>) => {
-    const newOffer: AdminOffer = {
-      ...offerData,
-      id: `OFFER-${Date.now().toString().slice(-4)}`,
-      usageCount: 0,
-    };
-    newOffer.code = promoKey(newOffer.code) || newOffer.code;
-    setOffers(prev => [newOffer, ...prev]);
-    pushOffer(newOffer, true);
+    const code = promoKey(offerData.code) || offerData.code;
+    const newOffer: AdminOffer = { ...offerData, code, id: code, usageCount: 0 };
+    pushOffer(newOffer);
     addLog('Created Promotion Offer', 'Offer', newOffer.id, newOffer.code, `Campaign '${newOffer.title}' created with code ${newOffer.code}.`);
   };
 
@@ -1071,11 +1008,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // customers' Offers screen (the built-ins only show there while no admin offer exists).
   const addLaunchOffers = (): number => {
     const have = new Set(offers.map(o => promoKey(o.code)));
-    const stamp = Date.now().toString().slice(-4);
     const made: AdminOffer[] = Object.values(BUILTIN_PROMOS)
       .filter(p => !have.has(promoKey(p.code)))
-      .map((p, i) => ({
-        id: `OFFER-${stamp}${i}${Math.random().toString(36).slice(2, 5)}`,
+      .map(p => ({
+        id: p.code,
         title: p.title,
         code: p.code,
         discountType: p.discountType,
@@ -1089,49 +1025,42 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         status: 'Active' as const,
       }));
     if (made.length === 0) return 0;
-    setOffers(prev => [...made, ...prev]);
-    made.forEach(o => pushOffer(o, true));
+    made.forEach(o => pushOffer(o));
     addLog('Added Launch Promo Codes', 'Offer', 'launch-codes', 'launch-codes', `Added ${made.map(o => o.code).join(', ')}.`);
     return made.length;
   };
 
   const updateOfferStatus = (offerId: string, status: AdminOffer['status']) => {
-    setOffers(prev =>
-      prev.map(o => (o.id === offerId ? { ...o, status } : o))
-    );
     const o = offers.find(x => x.id === offerId);
-    if (o) pushOffer({ ...o, status }, true);
-    addLog(`Updated Offer Status`, 'Offer', offerId, o?.code || offerId, `Changed status to ${status}.`);
+    if (o) pushOffer({ ...o, status });
+    addLog('Updated Offer Status', 'Offer', offerId, o?.code || offerId, `Changed status to ${status}.`);
   };
 
   const deleteOffer = (offerId: string) => {
     const o = offers.find(x => x.id === offerId);
-    setOffers(prev => prev.filter(x => x.id !== offerId));
-    if (o) unpublishOffer(o.code).catch(err => console.warn('Could not unpublish offer:', err));
-    addLog('Deleted Promo Offer', 'Offer', offerId, o?.code || offerId, `Offer removed from platform.`);
+    unpublishOffer(o?.code || offerId).catch(err => alert('Could not delete the offer: ' + (err?.message || err)));
+    addLog('Deleted Promo Offer', 'Offer', offerId, o?.code || offerId, 'Offer removed from platform.');
   };
 
   // Categories
+  const catFail = (err: any) => alert('Could not save the category to the cloud: ' + (err?.message || err));
   const addCategory = (cat: Omit<AdminCategory, 'id'>) => {
-    const newCat: AdminCategory = {
-      ...cat,
-      id: `CAT-${Date.now().toString().slice(-4)}`,
-    };
-    setCategories(prev => [...prev, newCat]);
+    const newCat: AdminCategory = { ...cat, id: `CAT-${Date.now().toString().slice(-6)}` };
+    saveCategory(newCat).catch(catFail);
     addLog('Created Food Category', 'Category', newCat.id, newCat.name, `Category added with Bangla name: ${newCat.banglaName}`);
   };
 
   const updateCategory = (categoryId: string, updates: Partial<AdminCategory>) => {
-    setCategories(prev =>
-      prev.map(c => (c.id === categoryId ? { ...c, ...updates } : c))
-    );
-    addLog('Updated Food Category', 'Category', categoryId, updates.name || categoryId, `Updated attributes.`);
+    const cur = categories.find(c => c.id === categoryId);
+    if (!cur) return;
+    saveCategory({ ...cur, ...updates }).catch(catFail);
+    addLog('Updated Food Category', 'Category', categoryId, updates.name || cur.name, 'Updated attributes.');
   };
 
   const deleteCategory = (categoryId: string) => {
     const c = categories.find(x => x.id === categoryId);
-    setCategories(prev => prev.filter(x => x.id !== categoryId));
-    addLog('Deleted Category', 'Category', categoryId, c?.name || categoryId, `Category deleted.`);
+    removeCategory(categoryId).catch(catFail);
+    addLog('Deleted Category', 'Category', categoryId, c?.name || categoryId, 'Category deleted.');
   };
 
   // Service Areas: the switch is saved to Firestore so it reaches every customer (not just this browser).
@@ -1149,13 +1078,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Notifications
   const sendPlatformNotification = (notif: Omit<AdminPlatformNotification, 'id' | 'sentAt' | 'status'>) => {
     const isScheduled = notif.scheduledFor !== 'Immediate';
-    const newNotif: AdminPlatformNotification = {
-      ...notif,
-      id: `NOTIF-${Date.now().toString().slice(-4)}`,
-      sentAt: isScheduled ? undefined : 'Just now',
-      status: isScheduled ? 'Scheduled' : 'Sent',
-    };
-    setNotifications(prev => [newNotif, ...prev]);
+    const newNotif = { id: 'push', title: notif.title, recipientType: notif.recipientType, type: notif.type };
 
     // Real push notification on the phones (queued in Firestore, sent by push-worker)
     const t = notif.recipientType;
@@ -1184,134 +1107,19 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     addLog('Sent Broadcast Notification', 'Settings', newNotif.id, newNotif.title, `Target: ${newNotif.recipientType} (${newNotif.type})`);
   };
 
-  // Settings
-  const updateSettings = (newSettings: AdminPlatformSettings) => {
-    setSettings(newSettings);
-    // Publish footer / contact details so the public website updates for every visitor
-    saveSiteContact({
+  // Settings: everything is saved to Firestore (settings/general, settings/platform, adminConfig/platform).
+  const updateSettings = async (newSettings: AdminPlatformSettings): Promise<void> => {
+    await saveSiteContact({
       platformName: newSettings.general.platformName,
       supportPhone: newSettings.general.supportPhone,
       supportEmail: newSettings.general.supportEmail,
       supportAddress: newSettings.general.supportAddress,
       emergencyHotline: newSettings.general.emergencyHotline,
       maintenanceMode: !!newSettings.general.maintenanceMode,
-    }).catch(err => {
-      console.warn('Could not publish site contact details:', err);
-      window.alert('Saved on this device, but publishing to the website failed. Make sure you are signed in as admin and the Firestore rules are published.');
     });
-    addLog('Updated Platform Settings', 'Settings', 'PLATFORM-CONFIG', 'Platform Configuration', `General parameters, commission, and delivery rules updated.`);
-  };
-
-  // Simulation Methods for Demo Mode
-  const simulateNewOrder = () => {
-    // Demo order injection is disabled: the admin panel only shows real orders from Firebase.
-    if (customers.length === 0 || restaurants.length === 0) return;
-    const orderNum = `FD-${Math.floor(1030 + Math.random() * 500)}`;
-    const randomRest = restaurants[Math.floor(Math.random() * Math.min(restaurants.length, 5))];
-    const randomCust = customers[Math.floor(Math.random() * Math.min(customers.length, 5))];
-
-    const newOrd: AdminOrder = {
-      id: `ord-${Date.now()}`,
-      orderNumber: orderNum,
-      customer: {
-        id: randomCust.id,
-        name: randomCust.name,
-        phone: randomCust.phone,
-        email: randomCust.email,
-        address: randomCust.address,
-        area: randomCust.area,
-      },
-      restaurant: {
-        id: randomRest.id,
-        name: randomRest.name,
-        phone: randomRest.phone,
-        address: randomRest.address,
-        area: randomRest.area,
-      },
-      items: [
-        { id: 'it-sim-1', name: 'Special Mixed Chef Platter', quantity: 2, price: 320, total: 640 },
-        { id: 'it-sim-2', name: 'Fresh Mint Lemonade', quantity: 2, price: 80, total: 160 },
-      ],
-      subtotal: 800,
-      deliveryFee: 30,
-      discount: 50,
-      total: 780,
-      paymentMethod: 'COD',
-      paymentStatus: 'Pending',
-      status: 'PENDING',
-      createdAt: 'Just now',
-      estimatedDeliveryTime: '35 mins from now',
-      deliveryAddress: `${randomCust.address}, ${randomCust.area}`,
-      timeline: {
-        placed: 'Just now',
-      },
-    };
-
-    setOrders(prev => [newOrd, ...prev]);
-    addLog('Simulated New Customer Order', 'Order', newOrd.id, newOrd.orderNumber, `Customer ${randomCust.name} ordered from ${randomRest.name} for ৳780.`);
-  };
-
-  const simulateAdvanceWorkflow = (orderId: string) => {
-    const ord = orders.find(o => o.id === orderId);
-    if (!ord) return;
-
-    const sequence: OrderLifecycleStatus[] = [
-      'PENDING',
-      'CONFIRMED',
-      'PREPARING',
-      'READY_FOR_PICKUP',
-      'ASSIGNED',
-      'PICKED_UP',
-      'OUT_FOR_DELIVERY',
-      'DELIVERED',
-    ];
-
-    const currentIndex = sequence.indexOf(ord.status);
-    if (currentIndex >= 0 && currentIndex < sequence.length - 1) {
-      const nextStatus = sequence[currentIndex + 1];
-      updateOrderStatus(orderId, nextStatus);
-
-      // Auto-assign first online rider if stepping to ASSIGNED
-      if (nextStatus === 'ASSIGNED' && !ord.rider) {
-        const availableRider = riders.find(r => r.status === 'Online') || riders[0];
-        if (availableRider) {
-          assignRiderToOrder(orderId, availableRider.id);
-        }
-      }
-    }
-  };
-
-  const simulateResetDemo = () => {
-    localStorage.removeItem('foodio_admin_orders');
-    localStorage.removeItem('foodio_admin_restaurants');
-    localStorage.removeItem('foodio_admin_rest_apps');
-    localStorage.removeItem('foodio_admin_riders');
-    localStorage.removeItem('foodio_admin_rider_apps');
-    localStorage.removeItem('foodio_admin_customers');
-    localStorage.removeItem('foodio_admin_deliveries');
-    localStorage.removeItem('foodio_admin_settlements');
-    localStorage.removeItem('foodio_admin_reviews');
-    localStorage.removeItem('foodio_admin_offers');
-    localStorage.removeItem('foodio_admin_categories');
-    localStorage.removeItem('foodio_admin_notifications');
-    localStorage.removeItem('foodio_admin_activity_logs');
-    localStorage.removeItem('foodio_admin_settings');
-
-    setOrders(initialOrders);
-    setRestaurants(initialRestaurants);
-    setRestaurantApplications(initialRestaurantApplications);
-    setRiders(initialRiders);
-    setRiderApplications(initialRiderApplications);
-    setCustomers(initialCustomers);
-    setDeliveries(initialDeliveries);
-    setSettlements(initialSettlements);
-    setReviews(initialReviews);
-    setOffers(initialOffers);
-    setCategories(initialCategories);
-    setNotifications(initialPlatformNotifications);
-    setActivityLogs(initialActivityLogs);
-    setSettings(initialPlatformSettings);
-    addLog('Reset Demo State', 'Settings', 'SYS-RESET', 'Platform Sandbox', 'Demo datasets restored to default baseline.');
+    await savePlatformSettings(newSettings);
+    setSettings(newSettings);
+    addLog('Updated Platform Settings', 'Settings', 'PLATFORM-CONFIG', 'Platform Configuration', 'General parameters, commission, and delivery rules updated.');
   };
 
   // Finders
@@ -1347,23 +1155,28 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   // Rider ratings = average of the customers' reviews (live). 0 until a rider gets a first review.
+  const [riderRatings, setRiderRatings] = useState<Record<string, { rating: number; count: number }>>({});
   useEffect(() => {
-    const unsub = subscribeAllRiderReviews(reviews => {
+    if (!isAdminAuthenticated) {
+      setRiderRatings({});
+      return;
+    }
+    const unsub = subscribeAllRiderReviews(list => {
       const byRider = new Map<string, number[]>();
-      reviews.forEach(r => {
+      list.forEach(r => {
         const k = (r.riderId || '').toLowerCase();
         if (!k) return;
         byRider.set(k, [...(byRider.get(k) || []), r.rating]);
       });
-      setRiders(prev =>
-        prev.map(r => {
-          const s = summarizeReviews((byRider.get(r.id.toLowerCase()) || []).map(rating => ({ rating })));
-          return r.rating === s.rating && r.ratingCount === s.count ? r : { ...r, rating: s.rating, ratingCount: s.count };
-        })
-      );
+      const out: Record<string, { rating: number; count: number }> = {};
+      byRider.forEach((ratings, k) => {
+        const sm = summarizeReviews(ratings.map(rating => ({ rating })));
+        out[k] = { rating: sm.rating, count: sm.count };
+      });
+      setRiderRatings(out);
     });
     return () => unsub();
-  }, []);
+  }, [isAdminAuthenticated]);
 
   // Rider logins live in the cloud (Firebase). Bring in any that are missing from this browser's Riders list.
   const refreshRidersFromCloud = async (): Promise<number> => {
@@ -1516,11 +1329,15 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           phone: str(acc.emergencyPhone, r.emergencyContact?.phone || ''),
         },
         avatar: acc.avatar || '',
+        lat: typeof acc.lat === 'number' ? acc.lat : undefined,
+        lng: typeof acc.lng === 'number' ? acc.lng : undefined,
+        rating: riderRatings[key]?.rating ?? 0,
+        ratingCount: riderRatings[key]?.count ?? 0,
         verificationStatus: k ? (k.status === 'verified' ? 'Verified' : k.status === 'rejected' ? 'Rejected' : 'Pending') : 'Pending',
         drivingLicenseNumber: k?.drivingLicenseNumber || r.drivingLicenseNumber,
       } as AdminRider;
     });
-  }, [riders, riderAccounts, kycList]);
+  }, [riders, riderAccounts, kycList, riderRatings]);
 
   // Service areas as shown in the admin panel: switch from Firestore + live counts per city.
   const serviceAreas = useMemo<AdminServiceArea[]>(() => {
@@ -1580,6 +1397,63 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return fromCloud; // real customers only
   }, [cloudCustomers, orders]);
 
+  // Deliveries are worked out from the real orders (nothing is stored separately): every order that has reached the
+  // kitchen-ready stage or beyond, with the rider, distance and live health.
+  const deliveries = useMemo<AdminDelivery[]>(() => {
+    const stored = getStoredRestaurants();
+    const stageOf: Partial<Record<OrderLifecycleStatus, AdminDelivery['status']>> = {
+      READY_FOR_PICKUP: 'REQUESTED',
+      ASSIGNED: 'ASSIGNED',
+      PICKED_UP: 'PICKED_UP',
+      OUT_FOR_DELIVERY: 'HEADING_TO_CUSTOMER',
+      DELIVERED: 'DELIVERED',
+      CANCELLED: 'CANCELLED',
+    };
+    return orders
+      .filter(o => stageOf[o.status] && (o.status !== 'CANCELLED' || o.rider))
+      .map(o => {
+        const status = stageOf[o.status] as AdminDelivery['status'];
+        const rest = stored.find(r => r.id === o.restaurant.id);
+        const rLat = typeof rest?.lat === 'number' ? rest.lat : 0;
+        const rLng = typeof rest?.lng === 'number' ? rest.lng : 0;
+        const cLat = o.customerLat ?? 0;
+        const cLng = o.customerLng ?? 0;
+        const distanceKm = rLat && cLat ? Math.round(haversineKm({ lat: rLat, lng: rLng }, { lat: cLat, lng: cLng }) * 10) / 10 : 0;
+        const waited = o.createdAtMs ? Math.floor((clockNow - o.createdAtMs) / 60000) : 0;
+        const active = status !== 'DELIVERED' && status !== 'CANCELLED';
+        const healthStatus: AdminDelivery['healthStatus'] =
+          status === 'CANCELLED' ? 'Problem' : !active ? 'On Time' : waited > 75 ? 'Problem' : waited > 50 ? 'Delayed' : 'On Time';
+        const riderLive = o.rider ? (riderAccounts || []).find(a => (a.riderId || a.id).toLowerCase() === o.rider!.id.toLowerCase()) : undefined;
+        return {
+          id: o.id,
+          deliveryNumber: `DLV-${o.orderNumber}`,
+          orderId: o.id,
+          restaurantName: o.restaurant.name,
+          restaurantAddress: o.restaurant.address || rest?.address || '',
+          customerName: o.customer.name,
+          customerAddress: o.customer.address,
+          customerArea: o.customer.area,
+          riderId: o.rider?.id,
+          riderName: o.rider?.name,
+          riderPhone: o.rider?.phone,
+          distanceKm,
+          estimatedMinutes: 0,
+          status,
+          healthStatus,
+          riderPayout: o.deliveryFee,
+          paymentMethod: o.paymentMethod === 'COD' ? 'COD' : 'Online',
+          codAmount: o.paymentMethod === 'COD' ? o.total : 0,
+          createdAt: o.createdAt,
+          updatedAt: o.timeline.delivered || o.timeline.pickedUp || o.timeline.assigned || o.createdAt,
+          coordinates: {
+            restaurant: { lat: rLat, lng: rLng },
+            rider: typeof riderLive?.lat === 'number' && typeof riderLive?.lng === 'number' ? { lat: riderLive.lat, lng: riderLive.lng } : undefined,
+            customer: { lat: cLat, lng: cLng },
+          },
+        } as AdminDelivery;
+      });
+  }, [orders, riderAccounts, clockNow]);
+
   const getCustomerById = (id: string) => allCustomers.find(c => c.id === id);
   const getDeliveryById = (id: string) => deliveries.find(d => d.id === id || d.deliveryNumber === id);
 
@@ -1594,7 +1468,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         adminAuthReady,
         isSuperAdmin,
         canSeeFinance: isSuperAdmin || staffCanSeeFinance(staffProfile?.role),
-        switchRole,
 
         orders,
         restaurants,
@@ -1604,7 +1477,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         stuckOrders,
         customers: allCustomers,
         deliveries,
-        settlements,
         reviews,
         offers: offersView,
         categories,
@@ -1628,12 +1500,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deleteMenuItem,
         getRestaurantMenu,
         clearAllRestaurants,
-        loadSampleRestaurant,
         approveRiderApplication,
         rejectRiderApplication,
         updateRiderStatus,
         updateCustomerStatus,
-        processSettlement,
         moderateReview,
         createOffer,
         addLaunchOffers,
@@ -1645,10 +1515,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateServiceArea,
         sendPlatformNotification,
         updateSettings,
-
-        simulateNewOrder,
-        simulateAdvanceWorkflow,
-        simulateResetDemo,
 
         getOrderById,
         getRestaurantById,

@@ -11,6 +11,8 @@
  * 5. BariKoi Map Tile & Web Visualizer
  */
 
+import { getCloudMapKeys, saveCloudMapKey } from './platformStore';
+
 const STORAGE_BARIKOI_KEY = 'foodio_barikoi_api_key';
 const BARIKOI_V2 = 'https://barikoi.xyz/v2/api';
 
@@ -48,6 +50,9 @@ export function getBariKoiApiKey(): string {
     return envKey.trim();
   }
 
+  const cloud = getCloudMapKeys().barikoiApiKey;
+  if (cloud && cloud.trim() !== '') return cloud.trim();
+
   if (typeof window !== 'undefined') {
     const saved = localStorage.getItem(STORAGE_BARIKOI_KEY);
     if (saved && saved.trim() !== '') {
@@ -70,6 +75,12 @@ export function saveBariKoiApiKey(key: string): void {
     localStorage.setItem(STORAGE_BARIKOI_KEY, clean);
   }
   window.dispatchEvent(new CustomEvent('foodio_barikoi_key_updated', { detail: clean }));
+}
+
+/** Admin: save the key to Firestore so every device uses it. */
+export async function saveBariKoiApiKeyCloud(key: string): Promise<void> {
+  await saveCloudMapKey('barikoiApiKey', key);
+  saveBariKoiApiKey(key);
 }
 
 /**

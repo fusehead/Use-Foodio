@@ -41,3 +41,30 @@ export async function queueRiderWelcomeEmail(m: RiderWelcomeMail): Promise<strin
   });
   return id;
 }
+
+export interface RestaurantWelcomeMail {
+  to: string;
+  name: string; // owner
+  restaurantName: string;
+  restaurantId: string;
+  phone: string; // the restaurant signs in with this phone number
+  password: string;
+}
+
+/** Queue the "Welcome to Foodio" e-mail with the restaurant's login details. Returns the queue document id. */
+export async function queueRestaurantWelcomeEmail(m: RestaurantWelcomeMail): Promise<string> {
+  if (!isValidEmail(m.to)) throw new Error('This restaurant has no valid e-mail address.');
+  const id = `welcome-rest-${m.restaurantId}-${Date.now()}`;
+  await setDoc(doc(db, MAIL_QUEUE_COLLECTION, id), {
+    type: 'restaurant-welcome',
+    status: 'pending',
+    to: m.to.trim(),
+    name: String(m.name || '').slice(0, 100),
+    restaurantName: String(m.restaurantName || '').slice(0, 100),
+    restaurantId: m.restaurantId,
+    phone: m.phone,
+    password: m.password,
+    createdAt: Date.now(),
+  });
+  return id;
+}

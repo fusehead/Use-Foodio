@@ -4,6 +4,7 @@ import { useAdmin } from '../../context/AdminContext';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { AdminStatusBadge } from '../../components/admin/AdminStatusBadge';
 import { AssignRiderModal } from '../../components/admin/AdminModals';
+import { LeafletMap, MapMarker } from '../../components/maps/LeafletMap';
 import {
   ArrowLeft,
   Navigation,
@@ -28,6 +29,13 @@ export const AdminDeliveryDetailPage: React.FC = () => {
 
   const delivery = deliveries.find(d => d.id === id || d.deliveryNumber === id);
   const order = delivery ? orders.find(o => o.id === delivery.orderId) : undefined;
+  const markers: MapMarker[] = [];
+  if (delivery) {
+    const c = delivery.coordinates;
+    if (c.restaurant.lat) markers.push({ lat: c.restaurant.lat, lng: c.restaurant.lng, label: delivery.restaurantName, kind: 'restaurant' });
+    if (c.rider) markers.push({ lat: c.rider.lat, lng: c.rider.lng, label: delivery.riderName || 'Rider', kind: 'rider' });
+    if (c.customer.lat) markers.push({ lat: c.customer.lat, lng: c.customer.lng, label: delivery.customerName, kind: 'customer' });
+  }
 
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [callNotice, setCallNotice] = useState<string | null>(null);
@@ -58,8 +66,12 @@ export const AdminDeliveryDetailPage: React.FC = () => {
   };
 
   const handleCall = (label: string, number: string) => {
-    setCallNotice(`Calling ${label} (${number})... [Simulated Admin Hotline]`);
-    setTimeout(() => setCallNotice(null), 3500);
+    if (!number) {
+      setCallNotice(`No phone number is saved for the ${label.toLowerCase()}.`);
+      setTimeout(() => setCallNotice(null), 3500);
+      return;
+    }
+    window.location.href = `tel:${number.replace(/[^+\d]/g, '')}`;
   };
 
   const isDelayed = delivery.healthStatus === 'Delayed';
@@ -136,117 +148,24 @@ export const AdminDeliveryDetailPage: React.FC = () => {
               </div>
               <div className="text-neutral-500">•</div>
               <div className="text-neutral-400">
-                Distance: <strong className="text-white">{delivery.distanceKm || '3.2'} km</strong>
+                Distance: <strong className="text-white">{delivery.distanceKm ? `${delivery.distanceKm} km` : 'not known (no map pin)'}</strong>
               </div>
               <div className="text-neutral-500">•</div>
               <div className="text-neutral-400">
-                ETA: <strong className="text-white">{delivery.estimatedMinutes || '25'} min</strong>
+                Status: <strong className="text-white">{delivery.status.replace(/_/g, ' ')}</strong>
               </div>
             </div>
           </div>
 
-          {/* Interactive Illustrative Map */}
-          <div className="relative h-80 sm:h-96 w-full bg-neutral-950 overflow-hidden select-none">
-            {/* SVG Grid and Roads Illustration */}
-            <svg className="w-full h-full object-cover opacity-60" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <pattern id="gridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
-                  <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#262626" strokeWidth="1" />
-                </pattern>
-                <linearGradient id="routeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#3B82F6" />
-                  <stop offset="50%" stopColor="#10B981" />
-                  <stop offset="100%" stopColor="#FF3B14" />
-                </linearGradient>
-              </defs>
-              <rect width="100%" height="100%" fill="url(#gridPattern)" />
-
-              {/* Major Roads / River Curves representing Bangladesh */}
-              <path
-                d="M -50 180 Q 200 120 400 240 T 900 150"
-                fill="none"
-                stroke="#172554"
-                strokeWidth="16"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 50 320 Q 250 280 500 160 T 950 200"
-                fill="none"
-                stroke="#374151"
-                strokeWidth="8"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 150 -20 Q 280 200 650 380"
-                fill="none"
-                stroke="#404040"
-                strokeWidth="6"
-                strokeDasharray="8 6"
-              />
-
-              {/* Delivery Path from Restaurant to Customer */}
-              <path
-                d="M 180 140 Q 340 190 520 180 T 720 220"
-                fill="none"
-                stroke="url(#routeGrad)"
-                strokeWidth="4"
-                strokeDasharray="6 4"
-                className="animate-pulse"
-              />
-            </svg>
-
-            {/* Marker 1: Restaurant */}
-            <div
-              className="absolute z-10 -translate-x-1/2 -translate-y-1/2 group cursor-pointer"
-              style={{ left: '22%', top: '38%' }}
-            >
-              <div className="relative">
-                <div className="w-10 h-10 rounded-2xl bg-sky-500 text-white flex items-center justify-center shadow-lg shadow-sky-500/30 border-2 border-white">
-                  <Store className="w-5 h-5" />
-                </div>
-                <div className="absolute top-11 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-black/90 border border-neutral-700 text-[10px] font-bold text-white whitespace-nowrap shadow-md">
-                  🍽️ {delivery.restaurantName}
-                </div>
+          {/* Real map: restaurant, customer pin and the rider's live GPS (only the points that really exist) */}
+          <div className="relative h-80 sm:h-96 w-full bg-neutral-950 overflow-hidden">
+            {markers.length === 0 ? (
+              <div className="absolute inset-0 flex items-center justify-center text-xs text-neutral-500 px-6 text-center">
+                No map points yet: the customer did not pin a location and the restaurant has no exact pin.
               </div>
-            </div>
-
-            {/* Marker 2: Courier / Rider */}
-            <div
-              className="absolute z-20 -translate-x-1/2 -translate-y-1/2 group cursor-pointer transition-all duration-700"
-              style={{ left: '52%', top: '50%' }}
-            >
-              <div className="relative">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-xl shadow-emerald-500/40 border-2 border-white animate-bounce">
-                  <Bike className="w-6 h-6" />
-                </div>
-                <div className="absolute top-12 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-black/90 border border-emerald-500/50 text-[10px] font-bold text-emerald-400 whitespace-nowrap shadow-md">
-                  🛵 {delivery.riderName || 'Waiting Rider'}
-                </div>
-              </div>
-            </div>
-
-            {/* Marker 3: Customer Drop-off */}
-            <div
-              className="absolute z-10 -translate-x-1/2 -translate-y-1/2 group cursor-pointer"
-              style={{ left: '80%', top: '58%' }}
-            >
-              <div className="relative">
-                <div className="w-10 h-10 rounded-2xl bg-[#FF3B14] text-white flex items-center justify-center shadow-lg shadow-[#FF3B14]/30 border-2 border-white">
-                  <MapPin className="w-5 h-5" />
-                </div>
-                <div className="absolute top-11 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-black/90 border border-neutral-700 text-[10px] font-bold text-white whitespace-nowrap shadow-md">
-                  📍 {delivery.customerName}
-                </div>
-              </div>
-            </div>
-
-            {/* Production GPS Notice (MANDATORY REQUIREMENT) */}
-            <div className="absolute bottom-3 left-3 right-3 sm:right-auto px-3 py-1.5 bg-neutral-900/90 border border-neutral-700 backdrop-blur-md rounded-xl text-[10px] text-neutral-300 font-medium flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
-              <span>
-                <strong>Operational Simulation:</strong> Live GPS integration will be connected in production. Demo markers illustrate real-time dispatch routing.
-              </span>
-            </div>
+            ) : (
+              <LeafletMap markers={markers} showRoute={markers.length > 1} routeStyle="dashed" className="w-full h-full" />
+            )}
           </div>
         </div>
 
@@ -272,10 +191,10 @@ export const AdminDeliveryDetailPage: React.FC = () => {
             </div>
 
             <div className="pt-2 border-t border-neutral-800 flex items-center justify-between text-xs">
-              <span className="text-neutral-400">+880 1711-000000</span>
+              <span className="text-neutral-400">{order?.restaurant.phone || '-'}</span>
               <button
                 type="button"
-                onClick={() => handleCall('Restaurant', '+880 1711-000000')}
+                onClick={() => handleCall('Restaurant', order?.restaurant.phone || '')}
                 className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-[11px] transition-colors cursor-pointer flex items-center gap-1"
               >
                 <Phone className="w-3 h-3 text-sky-400" /> Call
@@ -307,10 +226,10 @@ export const AdminDeliveryDetailPage: React.FC = () => {
                 </div>
 
                 <div className="pt-2 border-t border-neutral-800 flex items-center justify-between text-xs">
-                  <span className="text-neutral-400">{delivery.riderPhone || '+880 1712-334455'}</span>
+                  <span className="text-neutral-400">{delivery.riderPhone || '-'}</span>
                   <button
                     type="button"
-                    onClick={() => handleCall('Rider', delivery.riderPhone || '+880 1712-334455')}
+                    onClick={() => handleCall('Rider', delivery.riderPhone || '')}
                     className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-[11px] transition-colors cursor-pointer flex items-center gap-1"
                   >
                     <Phone className="w-3 h-3 text-emerald-400" /> Call
@@ -351,10 +270,10 @@ export const AdminDeliveryDetailPage: React.FC = () => {
             </div>
 
             <div className="pt-2 border-t border-neutral-800 flex items-center justify-between text-xs">
-              <span className="text-neutral-400">+880 1711-223344</span>
+              <span className="text-neutral-400">{order?.customer.phone || '-'}</span>
               <button
                 type="button"
-                onClick={() => handleCall('Customer', '+880 1711-223344')}
+                onClick={() => handleCall('Customer', order?.customer.phone || '')}
                 className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-[11px] transition-colors cursor-pointer flex items-center gap-1"
               >
                 <Phone className="w-3 h-3 text-[#FF3B14]" /> Call

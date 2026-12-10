@@ -167,7 +167,7 @@ export const AdminActivityLogPage: React.FC = () => {
                         {log.details}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono text-neutral-500 text-[10px]">
-                        {log.ipAddress || '192.168.1.42 (Demo)'}
+                        {log.ipAddress || '-'}
                       </td>
                     </tr>
                   ))

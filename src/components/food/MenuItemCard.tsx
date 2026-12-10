@@ -81,11 +81,6 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
               {item.variants!.length} sizes
             </span>
           )}
-          {item.rating && (
-            <span className="text-[11px] text-neutral-400 font-medium">
-              ★ {item.rating.toFixed(1)}
-            </span>
-          )}
         </div>
       </div>
 

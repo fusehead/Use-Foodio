@@ -861,5 +861,77 @@ service cloud.firestore {
       allow read: if isOps();
       allow update, delete: if false;
     }
+
+    // ---------- Admin configuration (secrets & private rules) ----------
+    // adminConfig/platform: commission, rider pay, security -> admin or active staff can read, ONLY the admin can write.
+    // adminConfig/sms, adminConfig/payments, adminConfig/media: API tokens / secrets -> ONLY the admin (never public).
+    match /adminConfig/{id} {
+      allow read: if isAdmin() || (id == 'platform' && isActiveStaff());
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // ---------- Food categories (Admin -> Categories) ----------
+    match /categories/{id} {
+      allow read: if true;
+      allow create, update: if isOps() && isValidId(id)
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Admin activity log ----------
+    // Admin and staff add entries; only the admin reads them. Entries can never be edited or deleted.
+    match /activityLogs/{id} {
+      allow create: if isOps() && request.resource.data.at is number
+        && request.resource.data.action is string && request.resource.data.action.size() <= 200;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // ---------- Restaurant reviews (customer -> restaurant) ----------
+    // The customer creates ONE review per order of THEIR OWN, and only for that order's restaurant (the app shows the form after delivery).
+    // The restaurant's own partner account can only add a public reply. Admin / staff can only change the moderation status.
+    match /restaurantReviews/{orderId} {
+      allow read: if isValidId(orderId);
+      allow create: if request.auth != null
+        && isValidId(orderId)
+        && request.resource.data.orderId == orderId
+        && request.resource.data.customerId == request.auth.uid
+        && exists(/databases/$(database)/documents/orders/$(orderId))
+        && get(/databases/$(database)/documents/orders/$(orderId)).data.get('customerId', '') == request.auth.uid
+        && get(/databases/$(database)/documents/orders/$(orderId)).data.get('restaurantId', '') == request.resource.data.restaurantId
+        && request.resource.data.rating is number
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.comment is string && request.resource.data.comment.size() <= 500
+        && request.resource.data.status == 'Published'
+        && !('reply' in request.resource.data);
+      allow update: if (
+          isActivePartnerFor(resource.data.restaurantId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply', 'repliedAt'])
+          && request.resource.data.reply is string && request.resource.data.reply.size() <= 500
+        ) || (
+          isOps()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status in ['Published', 'Hidden', 'Flagged']
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Restaurant ratings (average of the published reviews) ----------
+    // Written ONLY by push-worker/rating-sync.js (admin SDK bypasses rules). Nobody can type in a rating from an app.
+    match /restaurantRatings/{restaurantId} {
+      allow read: if isValidId(restaurantId);
+      allow write: if false;
+    }
+
+    // ---------- Restaurant portal state (notification read marks + notification preferences) ----------
+    match /partnerState/{restaurantId} {
+      allow read: if isActivePartnerFor(restaurantId) || isOps();
+      allow create, update: if isActivePartnerFor(restaurantId)
+        && request.resource.data.keys().hasOnly(['readIds', 'allReadAt', 'prefs', 'updatedAt'])
+        && (!('readIds' in request.resource.data) || (request.resource.data.readIds is list && request.resource.data.readIds.size() <= 300))
+        && (!('prefs' in request.resource.data) || request.resource.data.prefs is map);
+      allow delete: if false;
+    }
   }
 }

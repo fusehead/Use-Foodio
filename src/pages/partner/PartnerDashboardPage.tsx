@@ -31,7 +31,8 @@ export const PartnerDashboardPage: React.FC = () => {
     o => o.status === 'new' || o.status === 'accepted' || o.status === 'preparing'
   );
 
-  const completedToday = orders.filter(o => o.status === 'completed');
+  const startOfToday = new Date().setHours(0, 0, 0, 0);
+  const completedToday = orders.filter(o => o.status === 'completed' && (o.createdAtMs || 0) >= startOfToday);
 
   const todaySales = completedToday.reduce((acc, curr) => acc + curr.total, 0);
 

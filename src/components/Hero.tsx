@@ -205,47 +205,6 @@ const PhoneStage: React.FC = () => {
           )}
         </div>
 
-              {/* Floating Element 1: Active Order / Delivery Rider Progress (Left) */}
-              <div className="absolute left-0 top-[210px] z-20 bg-white/95 backdrop-blur-md p-3.5 rounded-2xl shadow-xl border border-neutral-100 w-[210px] animate-float">
-                <div className="flex items-center gap-2.5 mb-2">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#FF7A00] to-[#FF3B14] text-white flex items-center justify-center shrink-0">
-                    <Bike className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-neutral-900">Food on the way!</div>
-                    <div className="text-[10px] text-neutral-500">Rider Rafiq · Sylhet</div>
-                  </div>
-                </div>
-                <div className="w-full bg-neutral-100 h-1.5 rounded-full overflow-hidden">
-                  <div className="bg-[#FF3B14] h-full w-3/4 rounded-full animate-pulse" />
-                </div>
-                <div className="flex justify-between items-center text-[10px] font-semibold text-neutral-600 mt-1.5">
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-2.5 h-2.5 text-[#FF3B14]" /> 12 mins ETA
-                  </span>
-                  <span className="text-[#FF3B14]">Fast Route</span>
-                </div>
-              </div>
-
-              {/* Floating Element 2: Popular Dish Rating (Right) */}
-              <div className="absolute right-0 bottom-[84px] z-20 bg-white/95 backdrop-blur-md p-3 rounded-2xl shadow-xl border border-neutral-100 w-[190px]">
-                <div className="flex items-center gap-2">
-                  <img
-                    src="https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=120&q=80"
-                    alt="Smoky Burger"
-                    className="w-10 h-10 rounded-xl object-cover"
-                  />
-                  <div>
-                    <div className="text-xs font-bold text-neutral-900 leading-tight">
-                      Smoky Burger
-                    </div>
-                    <div className="text-[10px] text-neutral-500">Local Favorite</div>
-                    <div className="text-[10px] font-bold text-amber-500 flex items-center gap-0.5">
-                      <Star className="w-2.5 h-2.5 fill-current" /> 4.9 · Hot & Fresh
-                    </div>
-                  </div>
-                </div>
-              </div>
       </div>
     </div>
   );

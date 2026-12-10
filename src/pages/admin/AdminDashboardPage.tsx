@@ -52,6 +52,10 @@ export const AdminDashboardPage: React.FC = () => {
       Date.now() - o.createdAtMs > 60 * 60 * 1000
   ).length;
   const cancelledOrders = orders.filter(o => o.status === 'CANCELLED').length;
+  // Orders cancelled automatically because the restaurant did not answer in time (push-worker/order-timeout.js)
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const autoCancelled24h = orders.filter(o => o.autoCancelled && (o.cancelledAtMs || o.createdAtMs || 0) > dayAgo);
+  const refundsDue = orders.filter(o => o.refundDue && o.status === 'CANCELLED');
 
   const recentOrders = orders.slice(0, 7);
 
@@ -88,6 +92,28 @@ export const AdminDashboardPage: React.FC = () => {
             </span>
           </div>
         </div>
+
+        {(autoCancelled24h.length > 0 || refundsDue.length > 0) && (
+          <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 space-y-1.5">
+            <div className="flex items-center gap-2 font-bold text-rose-300">
+              <AlertTriangle className="w-4 h-4" /> Needs your attention
+            </div>
+            {autoCancelled24h.length > 0 && (
+              <p>
+                {autoCancelled24h.length} order{autoCancelled24h.length > 1 ? 's were' : ' was'} cancelled automatically in the last 24 hours because the
+                restaurant did not accept in time:{' '}
+                {Array.from(new Set(autoCancelled24h.map(o => o.restaurant.name))).slice(0, 4).join(', ')}
+                {' '}
+                <Link to="/admin/orders" className="underline font-bold">View orders</Link>
+              </p>
+            )}
+            {refundsDue.length > 0 && (
+              <p>
+                {refundsDue.length} online-paid cancelled order{refundsDue.length > 1 ? 's' : ''} still need a refund ({refundsDue.slice(0, 5).map(o => `#${o.orderNumber}`).join(', ')}).
+              </p>
+            )}
+          </div>
+        )}
 
         {/* SECTION 7: KPI CARDS (6 Grid) */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">

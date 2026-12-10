@@ -3,6 +3,8 @@
  * Handles API key storage, validation, and embed URL generation for Bangladesh Foodio.
  */
 
+import { getCloudMapKeys, saveCloudMapKey } from './platformStore';
+
 const STORAGE_MAPS_KEY = 'foodio_google_maps_api_key';
 
 // Default map center (Dhaka); override per district with coordsForDistrict()
@@ -22,7 +24,11 @@ export function getGoogleMapsApiKey(): string {
     return envKey.trim();
   }
 
-  // Check localStorage admin setting
+  // Key saved by the admin in Firestore (settings/integrations) - the same for every visitor
+  const cloud = getCloudMapKeys().googleMapsApiKey;
+  if (cloud && cloud.trim() !== '') return cloud.trim();
+
+  // Old per-browser fallback
   if (typeof window !== 'undefined') {
     const saved = localStorage.getItem(STORAGE_MAPS_KEY);
     if (saved && saved.trim() !== '') {
@@ -45,6 +51,12 @@ export function saveGoogleMapsApiKey(key: string): void {
     localStorage.setItem(STORAGE_MAPS_KEY, clean);
   }
   window.dispatchEvent(new CustomEvent('foodio_maps_key_updated', { detail: clean }));
+}
+
+/** Admin: save the key to Firestore so every device uses it. */
+export async function saveGoogleMapsApiKeyCloud(key: string): Promise<void> {
+  await saveCloudMapKey('googleMapsApiKey', key);
+  saveGoogleMapsApiKey(key);
 }
 
 /**

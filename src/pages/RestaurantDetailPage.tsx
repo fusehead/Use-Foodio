@@ -220,10 +220,10 @@ export const RestaurantDetailPage: React.FC = () => {
                 <div className="bg-black/50 backdrop-blur-md px-3 py-2 rounded-xl text-center border border-white/10">
                   <div className="flex items-center justify-center gap-1 text-sm font-bold text-amber-400">
                     <Star className="w-4 h-4 fill-current" />
-                    <span>{restaurant.rating.toFixed(1)}</span>
+                    <span>{restaurant.reviewCount > 0 ? restaurant.rating.toFixed(1) : 'New'}</span>
                   </div>
                   <div className="text-[10px] text-neutral-300">
-                    {restaurant.reviewCount} reviews
+                    {restaurant.reviewCount > 0 ? `${restaurant.reviewCount} review${restaurant.reviewCount > 1 ? 's' : ''}` : 'No reviews yet'}
                   </div>
                 </div>
 

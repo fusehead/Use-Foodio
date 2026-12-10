@@ -23,11 +23,12 @@ import {
   Radio,
   CreditCard,
 } from 'lucide-react';
+import { onSecretsChange, useCloudMapKeys } from '../../services/platformStore';
 import { LogoManager } from '../../components/admin/LogoManager';
 import { AdminPlatformSettings } from '../../types/admin';
 import {
   getGoogleMapsApiKey,
-  saveGoogleMapsApiKey,
+  saveGoogleMapsApiKeyCloud,
   isGoogleMapsConfigured,
   getGoogleMapsEmbedUrl,
   DEFAULT_MAP_LOCATION,
@@ -41,15 +42,20 @@ import {
 } from '../../services/authStorage';
 
 export const AdminSettingsPage: React.FC = () => {
-  const { settings, updateSettings, currentAdmin, switchRole } = useAdmin();
+  const { settings, updateSettings, currentAdmin } = useAdmin();
 
   const [form, setForm] = useState<AdminPlatformSettings>(settings);
 
   // Pick up published values when they arrive from the server
+  // Commission / delivery / order / security rules also come from Firestore: refresh the form when they arrive.
+  React.useEffect(() => {
+    setForm(prev => ({ ...prev, orders: settings.orders, delivery: settings.delivery, commission: settings.commission, security: settings.security }));
+  }, [settings.orders, settings.delivery, settings.commission, settings.security]);
   React.useEffect(() => {
     setForm(prev => ({ ...prev, general: { ...prev.general, ...settings.general } }));
   }, [settings.general.platformName, settings.general.supportPhone, settings.general.supportEmail, settings.general.supportAddress, settings.general.emergencyHotline, settings.general.maintenanceMode]);
   const [saveNotice, setSaveNotice] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [mapsApiKey, setMapsApiKey] = useState(getGoogleMapsApiKey());
   const [mapsNotice, setMapsNotice] = useState(false);
 
@@ -58,32 +64,40 @@ export const AdminSettingsPage: React.FC = () => {
   const [smsConfig, setSmsConfig] = useState<SmsGatewayConfig>(getSmsConfig());
   const [smsNotice, setSmsNotice] = useState(false);
 
+  const cloudKeys = useCloudMapKeys();
+  React.useEffect(() => { if (cloudKeys.googleMapsApiKey) setMapsApiKey(cloudKeys.googleMapsApiKey); }, [cloudKeys.googleMapsApiKey]);
+  React.useEffect(() => { if (cloudKeys.barikoiApiKey) setBarikoiApiKey(cloudKeys.barikoiApiKey); }, [cloudKeys.barikoiApiKey]);
+  React.useEffect(() => onSecretsChange(() => setSmsConfig(getSmsConfig())), []);
+  const cloudFail = (what: string, err: any) =>
+    alert(`${what} could NOT be saved to the cloud (${err?.code || err?.message || err}). Sign in as the Super Admin and publish the new firestore.rules.`);
+
   const handleSaveMapsKey = (e: React.FormEvent) => {
     e.preventDefault();
-    saveGoogleMapsApiKey(mapsApiKey);
-    setMapsNotice(true);
-    setTimeout(() => setMapsNotice(false), 3000);
+    saveGoogleMapsApiKeyCloud(mapsApiKey)
+      .then(() => { setMapsNotice(true); setTimeout(() => setMapsNotice(false), 3000); })
+      .catch(err => cloudFail('The Google Maps key', err));
   };
 
   const handleSaveBarikoiKey = (e: React.FormEvent) => {
     e.preventDefault();
-    saveBarikoiApiKey(barikoiApiKey);
-    setBarikoiNotice(true);
-    setTimeout(() => setBarikoiNotice(false), 3000);
+    saveBarikoiApiKey(barikoiApiKey)
+      .then(() => { setBarikoiNotice(true); setTimeout(() => setBarikoiNotice(false), 3000); })
+      .catch(err => cloudFail('The Barikoi key', err));
   };
 
   const handleSaveSmsConfig = (e: React.FormEvent) => {
     e.preventDefault();
-    saveSmsConfig(smsConfig);
-    setSmsNotice(true);
-    setTimeout(() => setSmsNotice(false), 3000);
+    saveSmsConfig(smsConfig)
+      .then(() => { setSmsNotice(true); setTimeout(() => setSmsNotice(false), 3000); })
+      .catch(err => cloudFail('The SMS gateway settings', err));
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    updateSettings(form);
-    setSaveNotice(true);
-    setTimeout(() => setSaveNotice(false), 3500);
+    setSaveError('');
+    updateSettings(form)
+      .then(() => { setSaveNotice(true); setTimeout(() => setSaveNotice(false), 3500); })
+      .catch((err: any) => setSaveError(`Not saved: ${err?.code || err?.message || err}. Sign in as the Super Admin and publish the new firestore.rules.`));
   };
 
   return (
@@ -115,7 +129,13 @@ export const AdminSettingsPage: React.FC = () => {
         {saveNotice && (
           <div className="p-3 bg-emerald-500/15 border border-emerald-500/30 rounded-2xl text-xs font-bold text-emerald-400 flex items-center gap-2 animate-in fade-in">
             <CheckCircle2 className="w-4 h-4" />
-            <span>Saved. Footer contact details are now updated on the live website.</span>
+            <span>Saved to the cloud. The website, app and every device now use these settings.</span>
+          </div>
+        )}
+        {saveError && (
+          <div className="p-3 bg-rose-500/15 border border-rose-500/30 rounded-2xl text-xs font-bold text-rose-400 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4" />
+            <span>{saveError}</span>
           </div>
         )}
 
@@ -816,45 +836,6 @@ export const AdminSettingsPage: React.FC = () => {
                   </p>
                 </div>
               </div>
-            </div>
-          </div>
-
-          {/* Admin Role Switching / Demo RBAC */}
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
-              <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-purple-400" />
-                <h3 className="text-sm font-bold text-white">Administrator Role-Based Access Control (RBAC)</h3>
-              </div>
-              <span className="text-[10px] text-neutral-400 bg-neutral-800 px-2 py-0.5 rounded">Demo Switcher</span>
-            </div>
-
-            <p className="text-xs text-neutral-400">
-              Active Admin: <strong className="text-white">{currentAdmin.name}</strong> • Current Active Role:{' '}
-              <strong className="text-orange-400">{currentAdmin.role}</strong>
-            </p>
-
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
-              {[
-                'Super Admin',
-                'Operations Manager',
-                'Support Agent',
-                'Finance Manager',
-                'Content Manager',
-              ].map(role => (
-                <button
-                  key={role}
-                  type="button"
-                  onClick={() => switchRole(role as any)}
-                  className={`p-2.5 rounded-xl text-xs font-bold transition-all text-center cursor-pointer ${
-                    currentAdmin.role === role
-                      ? 'bg-[#FF3B14] text-white shadow-md'
-                      : 'bg-neutral-950 text-neutral-400 hover:text-white border border-neutral-800'
-                  }`}
-                >
-                  {role}
-                </button>
-              ))}
             </div>
           </div>
 

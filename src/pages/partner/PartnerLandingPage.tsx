@@ -126,15 +126,6 @@ export const PartnerLandingPage: React.FC = () => {
                 >
                   Already a Partner? Login
                 </Button>
-
-                <Button
-                  variant="ghost"
-                  size="lg"
-                  onClick={() => navigate('/partner/dashboard')}
-                  className="w-full sm:w-auto text-[#FF3B14] font-bold"
-                >
-                  Preview Demo Portal →
-                </Button>
               </div>
 
               {/* Trust badges */}
@@ -157,46 +148,15 @@ export const PartnerLandingPage: React.FC = () => {
             {/* Right Graphic / Interactive Preview */}
             <div className="lg:col-span-5 relative">
               <div className="relative mx-auto max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-neutral-200/90 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
-                  <div className="flex items-center gap-2.5">
-                    <img loading="lazy" decoding="async"
-                      src="https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=100&q=80"
-                      alt=""
-                      className="w-10 h-10 rounded-xl object-cover border"
-                    />
-                    <div>
-                      <h3 className="font-bold text-sm text-neutral-900 leading-tight">
-                        Royal Burger House & Grill
-                      </h3>
-                      <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                        Accepting Orders • Rating 4.8
-                      </div>
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-[10px]">
-                    LIVE STORE
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-orange-50/70 border border-orange-200/60 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-neutral-800">
-                    <span>🔔 Incoming Order Simulation</span>
-                    <span className="text-[#FF3B14]">#FD-1032</span>
-                  </div>
-                  <p className="text-xs text-neutral-600">
-                    2x Smoky Beef Tower Burger + 1x Large Fries
-                  </p>
-                  <div className="flex items-center justify-between text-xs pt-1 border-t border-orange-200/50">
-                    <span className="font-semibold text-neutral-500">Main Road • Dhaka</span>
-                    <strong className="text-[#FF3B14] font-extrabold">৳540 (COD)</strong>
-                  </div>
+                <div className="pb-3 border-b border-neutral-100">
+                  <h3 className="font-bold text-sm text-neutral-900 leading-tight">What you get with Foodio Partner</h3>
+                  <p className="text-[11px] text-neutral-500 mt-1">A simple kitchen dashboard for your orders, menu and earnings.</p>
                 </div>
 
                 <div className="space-y-2 text-xs text-neutral-600">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Instant audio alert upon customer checkout</span>
+                    <span>Loud alarm on your phone for every new order, until you accept it</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />

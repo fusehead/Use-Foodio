@@ -1,7 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
+import { doc, onSnapshot, setDoc, arrayUnion } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from '../services/firebase';
-import { subscribeOwnPayouts, detectDecidedPayouts, payoutNotificationText } from '../services/payouts';
+import { auth, db } from '../services/firebase';
+import { subscribeOwnPayouts, payoutNotificationText, PayoutRequest } from '../services/payouts';
+import { subscribeRestaurantReviews, replyToRestaurantReview } from '../services/restaurantReviews';
 import {
   subscribeRestaurantOrders,
   pushRestaurantStatus,
@@ -13,7 +15,6 @@ import {
   RestaurantOrder,
   PartnerReview,
   PartnerNotification,
-  DailyAnalytics,
   WeeklyOpeningHours,
   PartnerDeliverySettings,
   PartnerRestaurantStatus,
@@ -25,9 +26,6 @@ import {
   initialPartnerMenuItems,
   initialPartnerCategories,
   initialPartnerOrders,
-  initialPartnerReviews,
-  initialPartnerNotifications,
-  initialDailyAnalytics,
 } from '../data/partnerData';
 import {
   portalSignIn,
@@ -47,6 +45,22 @@ function pauseDurationMs(duration?: string): number {
   const minutes = /h/i.test(duration || '') ? n * 60 : n;
   return (Number.isFinite(minutes) && minutes > 0 ? minutes : 30) * 60000;
 }
+
+export interface NotificationPrefs {
+  /** show new-order / cancellation notifications in the portal bell */
+  orderNotif: boolean;
+}
+const DEFAULT_PREFS: NotificationPrefs = { orderNotif: true };
+
+const timeAgo = (ms: number): string => {
+  const m = Math.floor((Date.now() - ms) / 60000);
+  if (m < 1) return 'Just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} hour${h > 1 ? 's' : ''} ago`;
+  const d = Math.floor(h / 24);
+  return `${d} day${d > 1 ? 's' : ''} ago`;
+};
 
 interface PartnerContextType {
   // Auth & Session
@@ -96,16 +110,16 @@ interface PartnerContextType {
 
   // Reviews
   reviews: PartnerReview[];
-  replyToReview: (reviewId: string, replyText: string) => void;
+  replyToReview: (reviewId: string, replyText: string) => Promise<void>;
 
   // Notifications
   notifications: PartnerNotification[];
   unreadNotificationCount: number;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
-
-  // Analytics
-  analytics: DailyAnalytics[];
+  /** Saved in Firestore (partnerState/{restaurantId}), so every phone / browser of this restaurant shares it. */
+  notificationPrefs: NotificationPrefs;
+  updateNotificationPrefs: (patch: Partial<NotificationPrefs>) => Promise<void>;
 
   // Onboarding / Application
   applicationDraft: MultiStepPartnerApplication;
@@ -254,25 +268,51 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   });
 
-  // Reviews
-  const [reviews, setReviews] = useState<PartnerReview[]>(() => {
-    try {
-      const saved = localStorage.getItem('foodio_partner_reviews');
-      return saved ? JSON.parse(saved) : initialPartnerReviews;
-    } catch {
-      return initialPartnerReviews;
+  // Reviews: customers' real reviews of this restaurant (Firestore `restaurantReviews`), replies are saved there too.
+  const [reviews, setReviews] = useState<PartnerReview[]>([]);
+  useEffect(() => {
+    if (!isPartnerLoggedIn || !restaurant.id) {
+      setReviews([]);
+      return;
     }
-  });
+    return subscribeRestaurantReviews(restaurant.id, rows =>
+      setReviews(
+        rows.map(r => ({
+          id: r.orderId,
+          restaurantId: r.restaurantId,
+          customerName: r.customerName || 'Customer',
+          rating: r.rating,
+          comment: r.comment || '',
+          foodItem: r.foodItem || '',
+          createdAt: new Date(r.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+          reply: r.reply,
+        }))
+      )
+    );
+  }, [isPartnerLoggedIn, restaurant.id]);
 
-  // Notifications
-  const [notifications, setNotifications] = useState<PartnerNotification[]>(() => {
-    try {
-      const saved = localStorage.getItem('foodio_partner_notifications');
-      return saved ? JSON.parse(saved) : initialPartnerNotifications;
-    } catch {
-      return initialPartnerNotifications;
-    }
+  // Notification read marks + preferences: one Firestore doc per restaurant (partnerState/{restaurantId}).
+  const [partnerState, setPartnerState] = useState<{ readIds: string[]; allReadAt: number; prefs: NotificationPrefs }>({
+    readIds: [],
+    allReadAt: 0,
+    prefs: DEFAULT_PREFS,
   });
+  const [payoutRows, setPayoutRows] = useState<PayoutRequest[]>([]);
+  useEffect(() => {
+    if (!isPartnerLoggedIn || !restaurant.id) return;
+    return onSnapshot(
+      doc(db, 'partnerState', restaurant.id),
+      snap => {
+        const d: any = snap.exists() ? snap.data() : {};
+        setPartnerState({
+          readIds: Array.isArray(d.readIds) ? d.readIds : [],
+          allReadAt: Number(d.allReadAt) || 0,
+          prefs: { ...DEFAULT_PREFS, ...(d.prefs || {}) },
+        });
+      },
+      err => console.warn('Partner state listener failed:', err)
+    );
+  }, [isPartnerLoggedIn, restaurant.id]);
 
   // Incoming new order alert
   const [newOrderAlert, setNewOrderAlert] = useState<RestaurantOrder | null>(null);
@@ -336,16 +376,6 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
       setOrders(prev => [incomingOrder, ...prev.filter(o => o.id !== incomingOrder.id)]);
       setNewOrderAlert(incomingOrder);
 
-      const notif: PartnerNotification = {
-        id: `notif_${Date.now()}`,
-        title: `🔔 New Customer Order #${incomingOrder.id}`,
-        message: `Order for ৳${incomingOrder.total} received. Review and accept for kitchen preparation.`,
-        time: 'Just now',
-        read: false,
-        type: 'order',
-        link: `/partner/orders/${incomingOrder.id}`,
-      };
-      setNotifications(prev => [notif, ...prev]);
     };
 
     window.addEventListener('foodio_new_order_placed', handleNewOrderPlaced);
@@ -376,58 +406,71 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
       if (brandNew.length > 0) {
         const latest = brandNew[0];
         setNewOrderAlert(latest);
-        setNotifications(prev => [
-          {
-            id: `notif_${Date.now()}`,
-            title: `🔔 New Customer Order #${latest.id}`,
-            message: `Order for ৳${latest.total} received. Review and accept for kitchen preparation.`,
-            time: 'Just now',
-            read: false,
-            type: 'order',
-            link: `/partner/orders/${latest.id}`,
-          } as PartnerNotification,
-          ...prev,
-        ]);
       }
     });
     return () => unsub();
   }, [restaurant.id]);
 
-  // Notify the restaurant when the admin pays or rejects one of its payout requests.
+  // Payout requests of this restaurant (the admin's paid / rejected decisions show up as notifications below).
   useEffect(() => {
-    if (!isPartnerLoggedIn) return;
+    if (!isPartnerLoggedIn) {
+      setPayoutRows([]);
+      return;
+    }
     let unsubPayouts: (() => void) | null = null;
     const unsubAuth = onAuthStateChanged(auth, u => {
       unsubPayouts?.();
       unsubPayouts = null;
       if (!u) return;
-      unsubPayouts = subscribeOwnPayouts(u.uid, rows => {
-        const decided = detectDecidedPayouts(u.uid, rows);
-        if (decided.length === 0) return;
-        setNotifications(prev => {
-          const have = new Set(prev.map(n => n.id));
-          const fresh = decided
-            .filter(p => !have.has(`notif_payout_${p.id}`))
-            .map(
-              p =>
-                ({
-                  id: `notif_payout_${p.id}`,
-                  ...payoutNotificationText(p),
-                  time: 'Just now',
-                  read: false,
-                  type: 'system',
-                  link: '/partner/earnings',
-                } as PartnerNotification)
-            );
-          return [...fresh, ...prev];
-        });
-      });
+      unsubPayouts = subscribeOwnPayouts(u.uid, setPayoutRows);
     });
     return () => {
       unsubAuth();
       unsubPayouts?.();
     };
   }, [isPartnerLoggedIn]);
+
+  // Notifications are worked out from real data (new orders of the last 7 days, payout decisions of the last 30 days);
+  // only the "read" marks live in Firestore, so they are the same on every device.
+  const notifications = useMemo<PartnerNotification[]>(() => {
+    const now = Date.now();
+    const list: (PartnerNotification & { at: number })[] = [];
+    if (partnerState.prefs.orderNotif) {
+      orders
+        .filter(o => o.restaurantId === restaurant.id && o.createdAtMs && now - o.createdAtMs < 7 * 86400000)
+        .forEach(o =>
+          list.push({
+            id: `order_${o.id}`,
+            title: o.status === 'cancelled' ? `Order #${o.id} was cancelled` : `🔔 New Customer Order #${o.id}`,
+            message:
+              o.status === 'cancelled'
+                ? `${o.customer.name}'s order of ৳${o.total} was cancelled.${o.cancelReason ? ` Reason: ${o.cancelReason}.` : ''}`
+                : `Order for ৳${o.total} from ${o.customer.name}.`,
+            type: o.status === 'cancelled' ? 'cancellation' : 'order',
+            link: `/partner/orders/${o.id}`,
+            time: '',
+            read: false,
+            at: o.createdAtMs as number,
+          })
+        );
+    }
+    payoutRows
+      .filter(p => p.status !== 'pending' && p.processedAt && now - p.processedAt < 30 * 86400000)
+      .forEach(p =>
+        list.push({
+          id: `payout_${p.id}`,
+          ...payoutNotificationText(p),
+          type: 'system',
+          link: '/partner/earnings',
+          time: '',
+          read: false,
+          at: p.processedAt as number,
+        })
+      );
+    return list
+      .sort((a, b) => b.at - a.at)
+      .map(({ at, ...n }) => ({ ...n, time: timeAgo(at), read: at <= partnerState.allReadAt || partnerState.readIds.includes(n.id) }));
+  }, [orders, payoutRows, partnerState, restaurant.id]);
 
   // Loud alert while at least one customer order is waiting for the restaurant to accept it
   useRepeatingAlert(isPartnerLoggedIn && orders.some(o => o.status === 'new'), 'order', 'partner', 6000);
@@ -462,18 +505,6 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
       localStorage.setItem('foodio_partner_orders', JSON.stringify(orders));
     } catch {}
   }, [orders]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('foodio_partner_reviews', JSON.stringify(reviews));
-    } catch {}
-  }, [reviews]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('foodio_partner_notifications', JSON.stringify(notifications));
-    } catch {}
-  }, [notifications]);
 
   useEffect(() => {
     try {
@@ -630,20 +661,6 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
       });
     }
 
-    const newNotif: PartnerNotification = {
-      id: `notif_${Date.now()}`,
-      title: `Kitchen Status: ${status.toUpperCase().replace('_', ' ')}`,
-      message:
-        status === 'temporarily_closed'
-          ? `Temporarily paused online orders for ${duration || '30 minutes'}.`
-          : status === 'open'
-          ? 'Your kitchen is open and accepting new customer orders across Bangladesh.'
-          : 'Your restaurant is marked closed.',
-      time: 'Just now',
-      read: false,
-      type: 'system',
-    };
-    setNotifications(prev => [newNotif, ...prev]);
   };
 
   // A temporary pause ends by itself: reopen (and tell the customer site) when its time is up
@@ -720,16 +737,6 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       } catch {}
 
-      const notif: PartnerNotification = {
-        id: `notif_${Date.now()}`,
-        title: `Order #${orderId} marked as ${nextStatus.toUpperCase()}`,
-        message: `Status updated to ${nextStatus}. Customer notified in real-time.`,
-        time: 'Just now',
-        read: false,
-        type: 'order',
-        link: `/partner/orders/${orderId}`,
-      };
-      setNotifications(prev => [notif, ...prev]);
     }
     return updated;
   };
@@ -764,16 +771,6 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       } catch {}
 
-      const notif: PartnerNotification = {
-        id: `notif_${Date.now()}`,
-        title: `Order #${orderId} Rejected`,
-        message: `Reason: ${reason}. Order marked cancelled.`,
-        time: 'Just now',
-        read: false,
-        type: 'cancellation',
-        link: `/partner/orders/${orderId}`,
-      };
-      setNotifications(prev => [notif, ...prev]);
     }
     return updated;
   };
@@ -791,16 +788,6 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
     };
     setMenuItems(prev => [newItem, ...prev]);
 
-    const notif: PartnerNotification = {
-      id: `notif_${Date.now()}`,
-      title: 'Menu Item Added',
-      message: `"${item.name}" has been published to your Foodio restaurant menu.`,
-      time: 'Just now',
-      read: false,
-      type: 'menu',
-      link: '/partner/menu',
-    };
-    setNotifications(prev => [notif, ...prev]);
   };
 
   const updateMenuItem = (id: string, updatedFields: Partial<PartnerMenuItem>) => {
@@ -864,23 +851,30 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   // Reviews methods
-  const replyToReview = (reviewId: string, replyText: string) => {
-    setReviews(prev =>
-      prev.map(r => (r.id === reviewId ? { ...r, reply: replyText } : r))
-    );
+  const replyToReview = async (reviewId: string, replyText: string) => {
+    await replyToRestaurantReview(reviewId, replyText);
   };
 
   // Notifications methods
   const unreadNotificationCount = notifications.filter(n => !n.read).length;
 
+  const stateRef = () => doc(db, 'partnerState', restaurant.id);
+
   const markNotificationRead = (id: string) => {
-    setNotifications(prev =>
-      prev.map(n => (n.id === id ? { ...n, read: true } : n))
-    );
+    if (!restaurant.id) return;
+    setDoc(stateRef(), { readIds: arrayUnion(id), updatedAt: Date.now() }, { merge: true }).catch(e => console.warn('Could not save read mark:', e));
   };
 
   const markAllNotificationsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    if (!restaurant.id) return;
+    setDoc(stateRef(), { allReadAt: Date.now(), readIds: [], updatedAt: Date.now() }, { merge: true }).catch(e =>
+      console.warn('Could not save read marks:', e)
+    );
+  };
+
+  const updateNotificationPrefs = async (patch: Partial<NotificationPrefs>) => {
+    if (!restaurant.id) throw new Error('Not signed in.');
+    await setDoc(stateRef(), { prefs: { ...partnerState.prefs, ...patch }, updatedAt: Date.now() }, { merge: true });
   };
 
   // Onboarding draft
@@ -938,7 +932,8 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
         unreadNotificationCount,
         markNotificationRead,
         markAllNotificationsRead,
-        analytics: initialDailyAnalytics,
+        notificationPrefs: partnerState.prefs,
+        updateNotificationPrefs,
         applicationDraft,
         updateApplicationDraft,
         resetApplicationDraft,

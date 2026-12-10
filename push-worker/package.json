@@ -6,7 +6,12 @@
   "scripts": {
     "start": "node worker.js",
     "guard": "node order-guard.js",
-    "mail": "node mail-worker.js"
+    "mail": "node mail-worker.js",
+    "alert": "node order-alert.js",
+    "dispatch": "node dispatch-alert.js",
+    "status": "node order-status-push.js",
+    "rating": "node rating-sync.js",
+    "timeout": "node order-timeout.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",
