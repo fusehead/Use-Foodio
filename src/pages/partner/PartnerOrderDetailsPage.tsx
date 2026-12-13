@@ -15,18 +15,26 @@ import {
   Phone,
   Store,
   DollarSign,
+  MessageSquare,
 } from 'lucide-react';
 import { RestaurantOrderStatus } from '../../types';
+import { OrderChatPanel } from '../../components/chat/OrderChatPanel';
+import { useOrderChat, RESTAURANT_QUICK_REPLIES } from '../../services/orderChat';
 
 export const PartnerOrderDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { getOrderById, updateOrderStatus, rejectOrder } = usePartner();
+  const { getOrderById, updateOrderStatus, rejectOrder, restaurant } = usePartner();
   const navigate = useNavigate();
 
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('Item unavailable');
 
   const order = id ? getOrderById(id) : undefined;
+
+  // Chat with the customer: open while the order is active (placed -> completed / cancelled)
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatClosed = !order || order.status === 'cancelled' || order.status === 'completed';
+  const chat = useOrderChat(order?.id, 'restaurant', !!order && !chatClosed, chatOpen, 'restaurant');
 
   if (!order) {
     return (
@@ -230,7 +238,7 @@ export const PartnerOrderDetailsPage: React.FC = () => {
                 <span className="font-bold text-neutral-900">{order.customer.name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-neutral-500">Phone (Masked):</span>
+                <span className="text-neutral-500">Phone:</span>
                 <span className="font-mono text-neutral-800">{order.customer.phone}</span>
               </div>
               <div className="flex justify-between">
@@ -238,6 +246,33 @@ export const PartnerOrderDetailsPage: React.FC = () => {
                 <span className="font-bold text-[#FF3B14]">{order.customer.area}</span>
               </div>
             </div>
+            {!chatClosed && (
+              <div className="grid grid-cols-2 gap-2.5 pt-2">
+                <a
+                  href={order.customer.phone ? `tel:${order.customer.phone.replace(/[^+\d]/g, '')}` : undefined}
+                  aria-disabled={!order.customer.phone}
+                  className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-colors ${
+                    order.customer.phone ? 'bg-[#FF3B14] hover:bg-[#e03410] text-white' : 'bg-neutral-100 text-neutral-400 pointer-events-none'
+                  }`}
+                >
+                  <Phone className="w-4 h-4" />
+                  <span>Call customer</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setChatOpen(true)}
+                  className="relative flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold bg-neutral-900 hover:bg-neutral-800 text-white transition-colors cursor-pointer"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Chat</span>
+                  {chat.unread > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-[#FF3B14] text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white">
+                      {chat.unread > 9 ? '9+' : chat.unread}
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-3">
@@ -374,6 +409,21 @@ export const PartnerOrderDetailsPage: React.FC = () => {
           </div>
         </div>
       )}
+      <OrderChatPanel
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        orderId={order.id}
+        role="restaurant"
+        thread="restaurant"
+        myName={restaurant.name || 'Restaurant'}
+        otherName={order.customer.name || 'Customer'}
+        otherSubtitle={`Order #${order.id}`}
+        messages={chat.messages}
+        loadError={chat.error}
+        theme="light"
+        quickReplies={RESTAURANT_QUICK_REPLIES}
+        closedReason={order.status === 'cancelled' ? 'This order was cancelled, so the chat is closed.' : order.status === 'completed' ? 'This order is complete, so the chat is closed.' : undefined}
+      />
     </PartnerLayout>
   );
 };

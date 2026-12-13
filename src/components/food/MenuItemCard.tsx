@@ -18,6 +18,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
   closed = false,
 }) => {
   const { cartItems, addToCart } = useCart();
+  const soldOut = item.available === false;
   const hasVariants = !!item.variants && item.variants.length > 0;
   // A dish with sizes can sit in the cart several times (one line per size)
   const inCartQty = cartItems
@@ -26,7 +27,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
 
   const handleAddClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (closed) return;
+    if (closed || soldOut) return;
     if (hasVariants) {
       // size must be chosen first
       onQuickView(item);
@@ -76,6 +77,12 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
             )}
             ৳{item.price}
           </span>
+          {item.originalPrice && item.originalPrice > item.price && (
+            <span className="text-[11px] text-neutral-400 line-through -ml-1.5">৳{item.originalPrice}</span>
+          )}
+          {soldOut && (
+            <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">Sold out</span>
+          )}
           {hasVariants && (
             <span className="text-[10px] font-bold text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded">
               {item.variants!.length} sizes
@@ -98,9 +105,9 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
         <button
           type="button"
           onClick={handleAddClick}
-          disabled={closed}
+          disabled={closed || soldOut}
           className={`absolute -bottom-2 -right-2 px-2.5 py-1 rounded-xl text-xs font-bold shadow-md transition-all flex items-center gap-1 cursor-pointer active:scale-95 ${
-            closed
+            closed || soldOut
               ? 'bg-neutral-100 text-neutral-400 border border-neutral-200 cursor-not-allowed'
               : inCartQty > 0
               ? 'bg-[#FF3B14] text-white shadow-[#FF3B14]/30'
@@ -108,7 +115,9 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
           }`}
           aria-label={`Add ${item.name} to cart`}
         >
-          {closed ? (
+          {soldOut ? (
+            <span>Sold out</span>
+          ) : closed ? (
             <span>Closed</span>
           ) : inCartQty > 0 ? (
             <>

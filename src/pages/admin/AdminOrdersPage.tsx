@@ -287,6 +287,8 @@ export const AdminOrdersPage: React.FC = () => {
                               ? 'bg-emerald-500/20 text-emerald-400'
                               : ord.paymentStatus === 'Refunded'
                               ? 'bg-purple-500/20 text-purple-400'
+                              : ord.paymentStatus === 'Cancelled'
+                              ? 'bg-neutral-700/50 text-neutral-400'
                               : 'bg-amber-500/20 text-amber-400'
                           }`}
                         >

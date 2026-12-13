@@ -63,7 +63,7 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
               <span className={`px-2.5 py-0.5 rounded-md font-semibold text-xs ${
                 restaurant.isOpen ? 'bg-emerald-500/90 text-white' : 'bg-rose-500/90 text-white'
               }`}>
-                {restaurant.isOpen ? 'Open Now' : 'Closed for Orders'}
+                {restaurant.isOpen ? 'Open Now' : restaurant.closedBySchedule && restaurant.nextOpenText ? `Closed · ${restaurant.nextOpenText}` : 'Closed for Orders'}
               </span>
             </div>
 

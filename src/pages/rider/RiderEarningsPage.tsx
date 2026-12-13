@@ -2,10 +2,15 @@ import React from 'react';
 import { useRider } from '../../context/RiderContext';
 import { RiderLayout } from '../../components/rider/RiderLayout';
 import { PayoutPanel } from '../../components/common/PayoutPanel';
-import { DollarSign, TrendingUp, Wallet } from 'lucide-react';
+import { DollarSign, TrendingUp, Wallet, Banknote } from 'lucide-react';
+import { auth } from '../../services/firebase';
+import { useOwnCash } from '../../services/cashLedger';
 
 export const RiderEarningsPage: React.FC = () => {
   const { earningsHistory, weeklyAnalytics, payouts, payoutSummary, requestPayout, profile } = useRider();
+
+  // Cash-on-delivery money the rider collected from customers and has not handed over to Foodio yet (live)
+  const { cash, handovers } = useOwnCash(profile.id, auth.currentUser?.uid);
 
   // Every number below comes from Firestore (riderEarnings / payoutRequests). A new rider sees ৳0.
   const totalEarned = earningsHistory.reduce((sum, e) => sum + e.total, 0);
@@ -26,6 +31,55 @@ export const RiderEarningsPage: React.FC = () => {
             </p>
           </div>
         </div>
+
+        {/* Cash the rider holds (cash on delivery) */}
+        {cash && cash.collected > 0 && (
+          <div
+            className={`rounded-3xl p-4 sm:p-5 border space-y-3 ${
+              cash.inHand > 0 ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2 font-black text-sm text-neutral-900">
+                <Banknote className={`w-5 h-5 ${cash.inHand > 0 ? 'text-amber-600' : 'text-emerald-600'}`} />
+                Cash you hold for Foodio
+              </div>
+              <div className={`text-2xl font-black ${cash.inHand > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>৳{cash.inHand.toLocaleString()}</div>
+            </div>
+            <p className="text-xs text-neutral-600">
+              {cash.inHand > 0
+                ? 'This is the cash you collected from customers on cash-on-delivery orders and have not handed over yet. Please hand it over to Foodio and ask for it to be recorded.'
+                : 'You have handed over all the cash you collected. Thank you!'}
+            </p>
+            <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+              <div className="bg-white/70 rounded-2xl p-2.5">
+                <div className="text-neutral-500 font-bold">Collected</div>
+                <div className="font-black text-neutral-900">৳{cash.collected.toLocaleString()}</div>
+              </div>
+              <div className="bg-white/70 rounded-2xl p-2.5">
+                <div className="text-neutral-500 font-bold">Handed over</div>
+                <div className="font-black text-emerald-700">৳{cash.handedOver.toLocaleString()}</div>
+              </div>
+              <div className="bg-white/70 rounded-2xl p-2.5">
+                <div className="text-neutral-500 font-bold">Still with you</div>
+                <div className="font-black text-amber-700">৳{cash.inHand.toLocaleString()}</div>
+              </div>
+            </div>
+            {handovers.length > 0 && (
+              <div className="text-[11px] text-neutral-600 space-y-1 pt-1 border-t border-black/5">
+                <div className="font-bold text-neutral-700">Your recent handovers</div>
+                {handovers.slice(0, 4).map(h => (
+                  <div key={h.id} className="flex justify-between">
+                    <span>
+                      {new Date(h.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} · {h.method}
+                    </span>
+                    <span className="font-bold">৳{h.amount.toLocaleString()}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* METRICS 4-GRID */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">

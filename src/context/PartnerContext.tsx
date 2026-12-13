@@ -38,6 +38,8 @@ import {
 import { submitRestaurantApplication } from '../services/restaurantApplications';
 import { useRepeatingAlert } from '../services/alertSound';
 import { getStoredRestaurants, updateRestaurant as updateStoreRestaurant } from '../services/restaurantStorage';
+import { summarizeHours } from '../services/openingHours';
+import { toPartnerItem, toPublicItem } from '../services/partnerMenu';
 
 /** "30 min" / "1 hour" / "2 hours" -> milliseconds */
 function pauseDurationMs(duration?: string): number {
@@ -224,8 +226,8 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
           email: `${r.slug}@foodio.partner`,
           rating: r.rating,
           reviewCount: r.reviewCount,
-          status: r.isOpen ? 'open' : 'closed',
-          openingHours: initialPartnerRestaurant.openingHours,
+          status: (r.manualOpen ?? r.isOpen) ? 'open' : 'closed',
+          openingHours: r.weeklyHours && r.weeklyHours.length > 0 ? r.weeklyHours : initialPartnerRestaurant.openingHours,
           deliverySettings: initialPartnerRestaurant.deliverySettings,
           tradeLicenseNumber: '',
           yearsInOperation: 1,
@@ -238,35 +240,11 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   });
 
-  // Menu items
-  const [menuItems, setMenuItems] = useState<PartnerMenuItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('foodio_partner_menu');
-      return saved ? JSON.parse(saved) : initialPartnerMenuItems;
-    } catch {
-      return initialPartnerMenuItems;
-    }
-  });
-
-  // Categories
-  const [categories, setCategories] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('foodio_partner_categories');
-      return saved ? JSON.parse(saved) : initialPartnerCategories;
-    } catch {
-      return initialPartnerCategories;
-    }
-  });
-
-  // Orders
-  const [orders, setOrders] = useState<RestaurantOrder[]>(() => {
-    try {
-      const saved = localStorage.getItem('foodio_partner_orders');
-      return saved ? JSON.parse(saved) : initialPartnerOrders;
-    } catch {
-      return initialPartnerOrders;
-    }
-  });
+  // Menu, categories and orders are NOT kept in this browser: the menu and categories are part of the restaurant record in Firestore
+  // (the same record the customers read), and the orders come live from Firestore. So every phone / tablet of the restaurant sees the same.
+  const [menuItems, setMenuItems] = useState<PartnerMenuItem[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [orders, setOrders] = useState<RestaurantOrder[]>([]);
 
   // Reviews: customers' real reviews of this restaurant (Firestore `restaurantReviews`), replies are saved there too.
   const [reviews, setReviews] = useState<PartnerReview[]>([]);
@@ -395,7 +373,8 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
       const known = new Set(ordersRef.current.map(o => o.id));
       const brandNew = mapped.filter(m => m.status === 'new' && !known.has(m.id));
 
-      setOrders(prev => {
+      setOrders(prevAll => {
+        const prev = prevAll.filter(o => !o.restaurantId || o.restaurantId === restaurant.id);
         const remoteById = new Map(mapped.map(m => [m.id, m]));
         const updated = prev.map(o => (remoteById.has(o.id) ? { ...o, ...remoteById.get(o.id)! } : o));
         const prevIds = new Set(prev.map(o => o.id));
@@ -490,24 +469,6 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     try {
-      localStorage.setItem('foodio_partner_menu', JSON.stringify(menuItems));
-    } catch {}
-  }, [menuItems]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('foodio_partner_categories', JSON.stringify(categories));
-    } catch {}
-  }, [categories]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('foodio_partner_orders', JSON.stringify(orders));
-    } catch {}
-  }, [orders]);
-
-  useEffect(() => {
-    try {
       const textOnly: Record<string, unknown> = { ...applicationDraft };
       DRAFT_IMAGE_KEYS.forEach(k => (textOnly[k] = ''));
       localStorage.setItem('foodio_partner_app_draft', JSON.stringify(textOnly));
@@ -533,30 +494,30 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
         logo: targetRest.logo || targetRest.image,
         coverImage: targetRest.image,
         // The shared restaurant record is the truth for open / closed (the admin can change it too)
-        status: targetRest.isOpen
+        // (the opening hours are not part of this: an owner who switched Open stays Open, the schedule only hides it from customers)
+        openingHours: targetRest.weeklyHours && targetRest.weeklyHours.length > 0 ? targetRest.weeklyHours : prev.openingHours,
+        deliverySettings: {
+          isDeliveryAvailable: targetRest.deliveryAvailable !== false,
+          preparationTimeMinutes: targetRest.prepTimeMinutes || prev.deliverySettings.preparationTimeMinutes,
+          minimumOrderAmount: typeof targetRest.minimumOrder === 'number' ? targetRest.minimumOrder : prev.deliverySettings.minimumOrderAmount,
+          deliveryRadiusKm: targetRest.deliveryRadiusKm || prev.deliverySettings.deliveryRadiusKm,
+          specialInstructions: targetRest.riderNotes ?? prev.deliverySettings.specialInstructions,
+        },
+        status: (targetRest.manualOpen ?? targetRest.isOpen)
           ? 'open'
           : (targetRest.pausedUntil && targetRest.pausedUntil > Date.now()) || prev.status === 'temporarily_closed'
           ? 'temporarily_closed'
           : 'closed',
-        pausedUntil: targetRest.isOpen ? 0 : targetRest.pausedUntil || prev.pausedUntil || 0,
+        pausedUntil: (targetRest.manualOpen ?? targetRest.isOpen) ? 0 : targetRest.pausedUntil || prev.pausedUntil || 0,
       }));
-      if (targetRest.menu && targetRest.menu.length > 0) {
-        setMenuItems(
-          targetRest.menu.map(m => ({
-            id: m.id,
-            restaurantId: targetRest.id,
-            name: m.name,
-            description: m.description,
-            category: m.category,
-            image: m.image,
-            price: m.price,
-            discountPrice: undefined,
-            preparationTime: 20,
-            available: true,
-            featured: Boolean(m.popular),
-          }))
-        );
-      }
+      // Menu and categories: the shared restaurant record is the truth (sold-out, sale price, prep time included)
+      const menu = targetRest.menu || [];
+      setMenuItems(menu.map(toPartnerItem));
+      const cats = [...(targetRest.categories || [])];
+      menu.forEach(m => {
+        if (m.category && !cats.includes(m.category)) cats.push(m.category);
+      });
+      setCategories(cats);
     }
   };
 
@@ -673,12 +634,29 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restaurant.status, restaurant.pausedUntil, restaurant.id]);
 
+  // Published to the customer site (Firestore): outside these hours the restaurant shows Closed by itself, and opens again by itself.
   const updateWeeklyHours = (hours: WeeklyOpeningHours[]) => {
     setRestaurant(prev => ({ ...prev, openingHours: hours }));
+    if (restaurant.id) {
+      updateStoreRestaurant(restaurant.id, { weeklyHours: hours, openingHours: summarizeHours(hours) });
+    }
   };
 
+  // Published to the customer site: minimum order, delivery on / off, coverage radius, prep time (-> delivery estimate), rider note.
   const updateDeliverySettings = (settings: PartnerDeliverySettings) => {
     setRestaurant(prev => ({ ...prev, deliverySettings: settings }));
+    if (!restaurant.id) return;
+    const prep = Math.round(settings.preparationTimeMinutes);
+    updateStoreRestaurant(restaurant.id, {
+      minimumOrder: settings.minimumOrderAmount,
+      deliveryRadiusKm: settings.deliveryRadiusKm,
+      deliveryAvailable: settings.isDeliveryAvailable,
+      prepTimeMinutes: prep,
+      // customer estimate = kitchen prep + about 10-20 minutes on the road
+      deliveryTimeMinutes: prep + 15,
+      deliveryTime: `${prep + 10}-${prep + 20} min`,
+      riderNotes: settings.specialInstructions.trim(),
+    });
   };
 
   // Orders methods
@@ -779,36 +757,49 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
     setNewOrderAlert(null);
   };
 
-  // Menu items methods
+  // Menu items + categories: every change is published to the restaurant record in Firestore, so the customers see it
+  // (new dish, price, sale, sold out ...) and every device of the restaurant shows the same menu.
+  const publishMenu = (nextItems: PartnerMenuItem[], nextCategories: string[]) => {
+    setMenuItems(nextItems);
+    setCategories(nextCategories);
+    if (!restaurant.id) return;
+    const stored = getStoredRestaurants().find(r => r.id === restaurant.id);
+    const existing = new Map((stored?.menu || []).map(m => [m.id, m]));
+    const menu = nextItems.map(p => toPublicItem(p, existing.get(p.id), restaurant.id, restaurant.name));
+    updateStoreRestaurant(restaurant.id, {
+      menu,
+      categories: nextCategories,
+      popularDishes: menu.filter(m => m.popular).map(m => m.name),
+    });
+  };
+
   const addMenuItem = (item: Omit<PartnerMenuItem, 'id' | 'restaurantId'>) => {
     const newItem: PartnerMenuItem = {
       ...item,
-      id: `dish_${Date.now()}`,
+      id: `item-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
       restaurantId: restaurant.id,
     };
-    setMenuItems(prev => [newItem, ...prev]);
-
+    const cats = categories.includes(newItem.category) || !newItem.category ? categories : [...categories, newItem.category];
+    publishMenu([newItem, ...menuItems], cats);
   };
 
   const updateMenuItem = (id: string, updatedFields: Partial<PartnerMenuItem>) => {
-    setMenuItems(prev =>
-      prev.map(item => (item.id === id ? { ...item, ...updatedFields } : item))
-    );
+    const next = menuItems.map(item => (item.id === id ? { ...item, ...updatedFields } : item));
+    const cat = updatedFields.category;
+    publishMenu(next, cat && !categories.includes(cat) ? [...categories, cat] : categories);
   };
 
   const deleteMenuItem = (id: string) => {
-    setMenuItems(prev => prev.filter(item => item.id !== id));
+    publishMenu(
+      menuItems.filter(item => item.id !== id),
+      categories
+    );
   };
 
   const toggleItemAvailability = (id: string) => {
-    setMenuItems(prev =>
-      prev.map(item => {
-        if (item.id === id) {
-          const nextState = !item.available;
-          return { ...item, available: nextState };
-        }
-        return item;
-      })
+    publishMenu(
+      menuItems.map(item => (item.id === id ? { ...item, available: !item.available } : item)),
+      categories
     );
   };
 
@@ -816,38 +807,35 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
   const addCategory = (name: string): boolean => {
     const clean = name.trim();
     if (!clean || categories.includes(clean)) return false;
-    setCategories(prev => [...prev, clean]);
+    publishMenu(menuItems, [...categories, clean]);
     return true;
   };
 
   const renameCategory = (oldName: string, newName: string): boolean => {
     const clean = newName.trim();
     if (!clean || categories.includes(clean)) return false;
-    setCategories(prev => prev.map(c => (c === oldName ? clean : c)));
-    setMenuItems(prev =>
-      prev.map(item => (item.category === oldName ? { ...item, category: clean } : item))
+    publishMenu(
+      menuItems.map(item => (item.category === oldName ? { ...item, category: clean } : item)),
+      categories.map(c => (c === oldName ? clean : c))
     );
     return true;
   };
 
   const deleteCategory = (name: string): boolean => {
     if (categories.length <= 1) return false;
-    setCategories(prev => prev.filter(c => c !== name));
+    publishMenu(
+      menuItems,
+      categories.filter(c => c !== name)
+    );
     return true;
   };
 
   const reorderCategories = (fromIndex: number, toIndex: number) => {
-    if (
-      fromIndex < 0 ||
-      fromIndex >= categories.length ||
-      toIndex < 0 ||
-      toIndex >= categories.length
-    )
-      return;
+    if (fromIndex < 0 || fromIndex >= categories.length || toIndex < 0 || toIndex >= categories.length) return;
     const next = [...categories];
     const [moved] = next.splice(fromIndex, 1);
     next.splice(toIndex, 0, moved);
-    setCategories(next);
+    publishMenu(menuItems, next);
   };
 
   // Reviews methods

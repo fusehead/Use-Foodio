@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PartnerLayout } from '../../components/partner/PartnerLayout';
 import { usePartner } from '../../context/PartnerContext';
@@ -22,7 +22,13 @@ export const PartnerAddMenuItemPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
-  const [category, setCategory] = useState(categories[0] || 'Burgers');
+  const categoryOptions = categories.length > 0 ? categories : ['Main Course'];
+  const [category, setCategory] = useState(categoryOptions[0]);
+  // the restaurant's categories arrive from the cloud a moment after the page opens
+  useEffect(() => {
+    if (!categoryOptions.includes(category)) setCategory(categoryOptions[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categories]);
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [discountPrice, setDiscountPrice] = useState('');
@@ -123,7 +129,7 @@ export const PartnerAddMenuItemPage: React.FC = () => {
                   onChange={e => setCategory(e.target.value)}
                   className="w-full px-3.5 py-2.5 text-xs sm:text-sm border border-neutral-300 rounded-xl bg-white focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
                 >
-                  {categories.map(c => (
+                  {categoryOptions.map(c => (
                     <option key={c} value={c}>
                       {c}
                     </option>

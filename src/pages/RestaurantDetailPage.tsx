@@ -197,7 +197,7 @@ export const RestaurantDetailPage: React.FC = () => {
                           : 'bg-neutral-800 text-neutral-300'
                       }`}
                     >
-                      {restaurant.isOpen ? 'Open Now' : 'Closed for Orders'}
+                      {restaurant.isOpen ? 'Open Now' : restaurant.closedBySchedule && restaurant.nextOpenText ? `Closed · ${restaurant.nextOpenText}` : 'Closed for Orders'}
                     </span>
                     <span className="text-xs text-neutral-300">{restaurant.priceRange}</span>
                   </div>
@@ -307,7 +307,10 @@ export const RestaurantDetailPage: React.FC = () => {
 
             {!restaurant.isOpen && (
               <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs sm:text-sm font-semibold text-amber-800">
-                {restaurant.name} is not taking orders right now. You can look at the menu, and ordering opens again as soon as the restaurant is back.
+                {restaurant.name} is not taking orders right now.{' '}
+                {restaurant.closedBySchedule && restaurant.nextOpenText
+                  ? `${restaurant.nextOpenText} (Bangladesh time). You can look at the menu now and order once it opens.`
+                  : 'You can look at the menu, and ordering opens again as soon as the restaurant is back.'}
               </div>
             )}
 

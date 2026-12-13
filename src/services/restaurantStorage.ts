@@ -4,8 +4,8 @@ import { AdminRestaurant } from '../types/admin';
 import { districtOf } from '../data/bangladeshLocations';
 import { geocodeAddressBariKoi } from './barikoiService';
 import {
-  saveRestaurantToFirestore,
-  patchRestaurantInFirestore,
+  saveRestaurantToFirestore as saveRestaurantRaw,
+  patchRestaurantInFirestore as patchRestaurantRaw,
   deleteRestaurantFromFirestore,
   subscribeToRestaurants,
   getRestaurantsFromFirestore,
@@ -14,6 +14,7 @@ import {
   db,
 } from './firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
+import { scheduleState } from './openingHours';
 
 const STORAGE_KEY = 'foodio_restaurants_catalog_v2';
 const MIGRATION_FLAG = 'foodio_catalog_v2_initialized';
@@ -79,14 +80,9 @@ export function initFirestoreRestaurantsSync(): void {
         if (remoteRestaurants && remoteRestaurants.length > 0) {
           window.dispatchEvent(new CustomEvent('foodio_restaurants_live'));
           applyRemote(remoteRestaurants);
-        } else {
-          // (an empty first snapshot can just be an empty offline cache, so it does not count as "data")
-          // If Firestore is currently empty, check if we have local restaurants to push up
-          const local = getStoredRestaurants();
-          if (local.length > 0) {
-            local.forEach(r => saveRestaurantToFirestore(r));
-          }
         }
+        // An empty snapshot is NOT a reason to upload what this browser remembers: an old browser copy (test / deleted
+        // restaurants) would come back to life in the database. Restaurants are only ever created from the admin panel.
       },
       err => {
         console.warn('Real-time listener notice:', err);
@@ -267,6 +263,54 @@ function startRatingsSync(): void {
 }
 if (typeof window !== 'undefined') setTimeout(startRatingsSync, 150);
 
+/**
+ * Opening hours: when the owner published a weekly schedule, a restaurant that is switched Open shows as Closed outside those hours
+ * (Bangladesh time) and opens again by itself. `isOpen` is the value the whole app reads; `manualOpen` remembers what the owner chose.
+ * These derived values are NEVER written back to Firestore (see forStorage below).
+ */
+function withSchedule(list: Restaurant[]): Restaurant[] {
+  const now = new Date();
+  return list.map(r => {
+    const manual = r.manualOpen ?? r.isOpen;
+    // the restaurant switched doorstep delivery off: customers can look at the menu but can not order
+    if (manual && r.deliveryAvailable === false) {
+      return { ...r, manualOpen: manual, isOpen: false, status: 'closed', closedBySchedule: true, nextOpenText: 'Not delivering right now' };
+    }
+    if (!manual || !r.weeklyHours || r.weeklyHours.length === 0) return { ...r, manualOpen: manual, closedBySchedule: false, nextOpenText: undefined };
+    const st = scheduleState(r.weeklyHours, now);
+    return { ...r, manualOpen: manual, isOpen: st.open, status: st.open ? 'open' : 'closed', closedBySchedule: !st.open, nextOpenText: st.open ? undefined : st.nextOpenText };
+  });
+}
+
+/** Take the derived values off a restaurant before it is saved (locally or in Firestore). */
+function forStorage(r: Restaurant): Restaurant {
+  const out: Restaurant = { ...r };
+  if (r.manualOpen !== undefined) {
+    out.isOpen = r.manualOpen;
+    out.status = r.manualOpen ? 'open' : 'closed';
+  }
+  delete out.manualOpen;
+  delete out.closedBySchedule;
+  delete out.nextOpenText;
+  return out;
+}
+const saveRestaurantToFirestore = (r: Restaurant) => saveRestaurantRaw(forStorage(r));
+const patchRestaurantInFirestore = (id: string, patch: Record<string, any>, full: Restaurant) => patchRestaurantRaw(id, patch, forStorage(full));
+
+// Re-check every 30 s: when a restaurant opens or closes by its schedule, tell every screen (no reload needed).
+let scheduleSignature = '';
+if (typeof window !== 'undefined') {
+  setInterval(() => {
+    try {
+      const sig = getStoredRestaurants().map(r => `${r.id}:${r.isOpen ? 1 : 0}`).join('|');
+      if (scheduleSignature && sig !== scheduleSignature) window.dispatchEvent(new CustomEvent('foodio_restaurants_updated'));
+      scheduleSignature = sig;
+    } catch {
+      /* ignore */
+    }
+  }, 30000);
+}
+
 function withRatings(list: Restaurant[]): Restaurant[] {
   return list.map(r => {
     const x = ratingMap.get(r.id);
@@ -276,7 +320,7 @@ function withRatings(list: Restaurant[]): Restaurant[] {
 
 export function getStoredRestaurants(): Restaurant[] {
   if (inMemoryRestaurants && inMemoryRestaurants.length > 0) {
-    return withRatings(reopenExpiredPauses(inMemoryRestaurants));
+    return withSchedule(withRatings(reopenExpiredPauses(inMemoryRestaurants)));
   }
   if (typeof window === 'undefined') return [];
 
@@ -285,7 +329,7 @@ export function getStoredRestaurants(): Restaurant[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     inMemoryRestaurants = parsed;
-    return withRatings(reopenExpiredPauses(parsed));
+    return withSchedule(withRatings(reopenExpiredPauses(parsed)));
   } catch (e) {
     console.error('Failed to load stored restaurants:', e);
     return [];
@@ -296,6 +340,7 @@ export function getStoredRestaurants(): Restaurant[] {
  * Save restaurants locally and to Firestore, and notify subscribers
  */
 export function saveStoredRestaurants(restaurants: Restaurant[]): void {
+  restaurants = restaurants.map(forStorage);
   inMemoryRestaurants = restaurants;
   if (typeof window === 'undefined') return;
 
@@ -419,7 +464,7 @@ export function updateRestaurant(id: string, updates: Partial<Restaurant>): Rest
   patchRestaurantInFirestore(updated.id, patch, updated).catch(err => {
     console.warn('Could not sync updated restaurant to Firestore:', err);
     // The customers would keep seeing the old state - tell the person who made the change.
-    if (typeof window !== 'undefined' && ('isOpen' in patch || 'status' in patch)) {
+    if (typeof window !== 'undefined' && ('isOpen' in patch || 'status' in patch || 'weeklyHours' in patch || 'menu' in patch || 'deliveryAvailable' in patch || 'minimumOrder' in patch)) {
       alert('Saved on this screen, but could NOT be published to customers (cloud sync failed). Check the internet connection, then try again.');
     }
   });

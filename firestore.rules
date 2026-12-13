@@ -420,6 +420,37 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- Order chat (customer <-> the order's restaurant) ----------
+    // Thread = orders/{orderId}/restaurantChat. Only THIS order's customer and an ACTIVE partner of THIS order's restaurant
+    // can read or write it. Messages can't be edited. Sending stops once the order is delivered, completed or cancelled.
+    match /orders/{orderId}/restaurantChat/{msgId} {
+      function chatOrder() {
+        return get(/databases/$(database)/documents/orders/$(orderId)).data;
+      }
+      function isOrderCustomer() {
+        return request.auth != null && chatOrder().get('customerId', '') == request.auth.uid;
+      }
+      function isOrderRestaurant() {
+        return request.auth != null && chatOrder().get('restaurantId', '') != '' && isActivePartnerFor(chatOrder().get('restaurantId', ''));
+      }
+      function validMessage(data) {
+        return data.keys().hasOnly(['senderRole', 'senderUid', 'senderName', 'text', 'createdAt'])
+          && data.senderUid == request.auth.uid
+          && data.senderName is string && data.senderName.size() <= 80
+          && data.text is string && data.text.size() > 0 && data.text.size() <= 500
+          && data.createdAt is number;
+      }
+
+      allow read: if isOps() || isOrderCustomer() || isOrderRestaurant();
+      allow create: if validMessage(request.resource.data)
+        && chatOrder().get('deliveryStatus', 'NONE') != 'DELIVERED'
+        && !(chatOrder().get('restaurantStatus', 'new') in ['cancelled', 'completed'])
+        && ((isOrderCustomer() && request.resource.data.senderRole == 'customer')
+            || (isOrderRestaurant() && request.resource.data.senderRole == 'restaurant'));
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     // ---------- Rider reviews (customer -> rider) ----------
     // One review per order (doc id = order id). Signed-in customers can create it once; nobody can edit it
     // (admin can delete). A rider's rating is the average of these documents.
@@ -914,6 +945,27 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status in ['Published', 'Hidden', 'Flagged']
         );
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Rider cash handovers (cash-on-delivery money a rider gives back to Foodio) ----------
+    // Written ONLY by the admin / finance staff when they receive the money. Entries can't be edited; only the admin can delete a wrong one.
+    // A rider can read his own entries (to see how much cash he still holds).
+    match /cashHandovers/{id} {
+      allow read: if isAdmin() || isFinanceStaff()
+        || (request.auth != null && resource.data.riderUid == request.auth.uid);
+      allow create: if (isAdmin() || isFinanceStaff())
+        && request.resource.data.keys().hasOnly(['riderId', 'riderUid', 'riderName', 'amount', 'method', 'reference', 'note', 'receivedBy', 'createdAt'])
+        && request.resource.data.riderId is string && request.resource.data.riderId.size() > 0 && request.resource.data.riderId.size() <= 64
+        && request.resource.data.riderUid is string && request.resource.data.riderUid.size() > 0
+        && request.resource.data.riderName is string && request.resource.data.riderName.size() <= 120
+        && request.resource.data.amount is number && request.resource.data.amount > 0 && request.resource.data.amount <= 500000
+        && request.resource.data.method in ['Cash at office', 'bKash', 'Nagad', 'Rocket', 'Bank transfer', 'Other']
+        && request.resource.data.receivedBy is string && request.resource.data.receivedBy.size() <= 120
+        && request.resource.data.createdAt is number
+        && (!('reference' in request.resource.data) || (request.resource.data.reference is string && request.resource.data.reference.size() <= 120))
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 300));
+      allow update: if false;
       allow delete: if isAdmin();
     }
 

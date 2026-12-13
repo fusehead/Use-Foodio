@@ -26,6 +26,8 @@ import {
   ShieldCheck,
   FileCheck2,
   Wallet,
+  Trash2,
+  Banknote,
 } from 'lucide-react';
 
 interface AdminSidebarProps {
@@ -77,6 +79,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ onCloseMobile }) => 
         { label: 'Payout Requests', path: '/admin/payouts', icon: Wallet, badge: pendingPayoutsCount > 0 ? pendingPayoutsCount : undefined, badgeColor: 'bg-emerald-500' },
         { label: 'Platform Revenue', path: '/admin/platform-revenue', icon: TrendingUp },
         { label: 'Settlements', path: '/admin/settlements', icon: Building2 },
+        { label: 'Rider Cash', path: '/admin/rider-cash', icon: Banknote },
         { label: 'Reviews', path: '/admin/reviews', icon: Star },
         { label: 'Offers & Promos', path: '/admin/offers', icon: Tag },
       ],
@@ -98,13 +101,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ onCloseMobile }) => 
         { label: 'API Integrations', path: '/admin/integrations', icon: MapPin },
         { label: 'Activity Log', path: '/admin/activity-log', icon: History },
         { label: 'Settings', path: '/admin/settings', icon: Settings },
+        { label: 'Test Data Cleanup', path: '/admin/data-cleanup', icon: Trash2 },
       ],
     },
   ];
 
   // Staff see a reduced menu: no money pages unless Finance/Operations, and no Administration controls.
-  const financeOnly = ['/admin/payments', '/admin/payouts', '/admin/platform-revenue', '/admin/settlements'];
-  const superOnly = ['/admin/staff', '/admin/integrations', '/admin/settings'];
+  const financeOnly = ['/admin/payments', '/admin/payouts', '/admin/platform-revenue', '/admin/settlements', '/admin/rider-cash'];
+  const superOnly = ['/admin/staff', '/admin/integrations', '/admin/settings', '/admin/data-cleanup'];
   const visibleGroups = navGroups
     .map(g => ({
       ...g,

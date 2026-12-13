@@ -378,6 +378,8 @@ export const AdminOrderDetailPage: React.FC = () => {
                       ? 'text-emerald-400'
                       : order.paymentStatus === 'Refunded'
                       ? 'text-purple-400'
+                      : order.paymentStatus === 'Cancelled'
+                      ? 'text-neutral-400'
                       : 'text-amber-400'
                   }`}
                 >

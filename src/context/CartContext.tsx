@@ -184,7 +184,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     for (const ci of cartItems) {
       const baseId = ci.item.baseItemId || ci.item.id;
       const menuItem = rest.menu.find(m => m.id === baseId);
-      if (!menuItem) {
+      if (!menuItem || menuItem.available === false) {
+        // deleted from the menu, or sold out right now
         removed++;
         changed = true;
         continue;

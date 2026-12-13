@@ -109,3 +109,13 @@ The customer's "Order cancelled" push comes from order-status-push.js, so keep t
 node order-timeout.js
 pm2 start order-timeout.js --name foodio-timeout && pm2 save
 ```
+
+
+## Chat push - `chat-push.js`
+Pushes a message to the other person's phone when they are not in the app: customer <-> rider and customer <-> restaurant.
+```
+node chat-push.js
+pm2 start chat-push.js --name foodio-chat && pm2 save
+```
+First run: Firestore asks for two "collection group" indexes (`messages` and `restaurantChat`, field `createdAt`). The worker prints a link for each:
+open it, press Create index, wait 1-2 minutes, restart the worker. Free, one time.

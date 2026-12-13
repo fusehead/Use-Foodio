@@ -5,11 +5,14 @@ import { usePartner } from '../../context/PartnerContext';
 import { Button } from '../../components/common/Button';
 import { ArrowLeft, Save, Plus, Trash2, CheckCircle2, Clock } from 'lucide-react';
 import { WeeklyOpeningHours } from '../../types';
+import { to24h, from24h, validateHours, scheduleState } from '../../services/openingHours';
 
 export const PartnerHoursPage: React.FC = () => {
   const { restaurant, updateWeeklyHours } = usePartner();
   const [hours, setHours] = useState<WeeklyOpeningHours[]>(restaurant.openingHours);
   const [toast, setToast] = useState(false);
+  const [problems, setProblems] = useState<string[]>([]);
+  const now = scheduleState(hours);
 
   const toggleDayOpen = (index: number) => {
     setHours(prev =>
@@ -60,6 +63,9 @@ export const PartnerHoursPage: React.FC = () => {
   };
 
   const handleSave = () => {
+    const found = validateHours(hours);
+    setProblems(found);
+    if (found.length > 0) return;
     updateWeeklyHours(hours);
     setToast(true);
     setTimeout(() => setToast(false), 2500);
@@ -71,7 +77,7 @@ export const PartnerHoursPage: React.FC = () => {
         {toast && (
           <div className="fixed bottom-6 right-6 z-50 bg-[#111418] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-bold animate-slideUp">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>Opening hours updated successfully.</span>
+            <span>Opening hours saved and published to customers.</span>
           </div>
         )}
 
@@ -90,7 +96,11 @@ export const PartnerHoursPage: React.FC = () => {
               Weekly Operating Schedule
             </h1>
             <p className="text-xs text-neutral-500 mt-1">
-              Configure daily opening and closing hours. Multiple time shifts are supported.
+              Set your daily opening and closing times (Bangladesh time). Customers see your restaurant as Closed outside these hours
+              and it opens by itself when the time comes. Split shifts (lunch and dinner) are supported.
+            </p>
+            <p className={`text-[11px] font-bold mt-2 ${now.open ? 'text-emerald-600' : 'text-amber-700'}`}>
+              {now.open ? 'Right now: inside your opening hours.' : `Right now: outside your hours. ${now.nextOpenText || ''}`}
             </p>
           </div>
 
@@ -104,6 +114,14 @@ export const PartnerHoursPage: React.FC = () => {
             Save Hours
           </Button>
         </div>
+
+        {problems.length > 0 && (
+          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 space-y-1">
+            {problems.map(m => (
+              <p key={m}>{m}</p>
+            ))}
+          </div>
+        )}
 
         {/* Days Table */}
         <div className="bg-white rounded-3xl p-6 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] divide-y divide-neutral-100 text-xs">
@@ -148,19 +166,19 @@ export const PartnerHoursPage: React.FC = () => {
                         className="flex items-center gap-2 flex-wrap"
                       >
                         <input
-                          type="text"
-                          value={slot.open}
+                          type="time"
+                          value={to24h(slot.open)}
                           onChange={e =>
-                            updateSlot(dayIndex, slotIndex, 'open', e.target.value)
+                            updateSlot(dayIndex, slotIndex, 'open', from24h(e.target.value))
                           }
                           className="w-28 px-3 py-1.5 border border-neutral-300 rounded-xl bg-white text-xs font-semibold text-neutral-800"
                         />
                         <span className="text-neutral-400">to</span>
                         <input
-                          type="text"
-                          value={slot.close}
+                          type="time"
+                          value={to24h(slot.close)}
                           onChange={e =>
-                            updateSlot(dayIndex, slotIndex, 'close', e.target.value)
+                            updateSlot(dayIndex, slotIndex, 'close', from24h(e.target.value))
                           }
                           className="w-28 px-3 py-1.5 border border-neutral-300 rounded-xl bg-white text-xs font-semibold text-neutral-800"
                         />

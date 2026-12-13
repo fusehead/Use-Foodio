@@ -117,3 +117,130 @@ Problem: every restaurant showed a hard-coded 5.0 (new restaurants even "5.0 (1)
 - The wait is counted from when the server first sees the order (not the customer's phone clock). Orders older than 2 h are never touched.
 - Admin dashboard: red "Needs your attention" box with orders auto-cancelled in the last 24 h and online-paid cancelled orders still waiting for a refund.
 - Start: `pm2 start order-timeout.js --name foodio-timeout && pm2 save` (same serviceAccountKey.json). No rules change, no APK rebuild.
+
+---
+# Batch 7: opening hours now really open / close the restaurant
+
+Problem: the weekly schedule on the Hours page was only saved on that phone/browser. It was never published, and nothing used it: customers
+saw a restaurant "Open" at 3 a.m. unless the owner pressed the status button.
+
+- Hours page: times are now real time pickers (no more typing "10:00 AM" by hand), checked before saving (no empty times, opening = closing is refused),
+  shows "Right now: inside / outside your opening hours". Save = published to Firestore (`restaurants/{id}.weeklyHours` + the text `openingHours`).
+- Customer site / app: a restaurant that is switched Open but is outside its schedule shows "Opens today at 10:00 AM" / "Closed · Opens tomorrow at ..." and
+  checkout is blocked (same block as a closed restaurant). It opens again by itself (screens refresh every 30 s, no reload).
+- Rules of the game: Bangladesh time (Asia/Dhaka); split shifts work; a slot like 06:00 PM - 02:00 AM runs past midnight; a day switched off = closed all day;
+  a restaurant WITHOUT a published schedule behaves as before (open whenever its status says Open).
+- The status button still wins in one direction: if the owner switches Closed (or pauses 30 min / 1 h / 2 h) it stays closed even inside the hours.
+  Partner portal shows "Outside your opening hours: customers see Closed. Opens ..." when the owner is switched Open but outside the schedule.
+- Internal: the "closed by schedule" value is worked out on each device and is NEVER written back to Firestore (so it can not turn into a manual close).
+- Tests run for: 09:59 / 10:00 / 22:29 / 22:30, an overnight slot, a closed Friday, empty schedule, time parsing.
+- Limit: the check is in the app (customer site / app). A person who bypasses the app can still write an order straight to Firestore; the rules can not read the schedule.
+- Existing restaurants have no published schedule yet: the owner opens Hours and presses "Save Hours" once.
+
+---
+# Batch 8: restaurant menu / categories / orders are no longer kept in the browser (and now reach the customers)
+
+BIG FINDING: in the restaurant portal, adding / editing / deleting a dish, changing a price, a sale price, switching a dish "Sold Out", and changing
+categories were ONLY saved in that browser (localStorage). They were never published, so customers never saw them. Only the admin's menu tools published.
+
+- Menu + categories now live in the restaurant record in Firestore (`restaurants/{id}.menu` and `.categories`): the same record the customer site reads.
+  Every change in the portal is published at once; every phone / tablet of the restaurant loads the same menu (no more stale copy).
+- Orders are not cached in the browser any more (they already arrived live from Firestore); the old browser copies (`foodio_partner_menu`, `foodio_partner_categories`,
+  `foodio_partner_orders`) are gone.
+- Sold out (new): a dish switched "Sold Out" shows "Sold out" on the customer site, can not be added to the cart, and is removed from a cart at checkout if it
+  was added a moment before.
+- Sale price (new): `discountPrice` in the portal = the price customers pay; the regular price shows crossed out.
+- Preparation time per dish is saved with the dish.
+- Fields the portal does not edit (sizes, veg / non-veg, spicy ...) are kept when the restaurant saves a dish.
+- Add-dish page: category list loads from the cloud (no fake "Burgers" default).
+- Not changed: the restaurant profile cache (`foodio_partner_restaurant`) stays because it still holds Delivery Settings (not published yet).
+- Limit: two devices editing the menu at the exact same moment: the last save wins (the menu is saved as one list).
+
+---
+# Batch 9: restaurant Delivery Settings are now published
+
+Problem: on the "Delivery & Order Fulfillment" page only the radius reached the customers. Minimum order, prep time, delivery on/off and the rider
+note stayed in the browser, and the form showed defaults again on another phone. Also `Number(minOrder) || 150` turned a minimum of 0 into 150.
+
+- Saved to the restaurant record in Firestore: `minimumOrder`, `deliveryRadiusKm`, `deliveryAvailable`, `prepTimeMinutes`, `riderNotes`.
+- The form loads the saved values from the cloud (any phone / tablet shows the same values).
+- Minimum order is enforced at checkout: the HIGHER of the platform minimum (Admin -> Settings) and the restaurant's own minimum. Message names the amount to add.
+- Delivery OFF: the restaurant shows "Not delivering right now" and can not take orders (menu can still be looked at).
+- Prep time -> customer estimate: `deliveryTimeMinutes = prep + 15`, text "prep+10 - prep+20 min" (e.g. prep 20 -> "30-40 min").
+- Rider note (packaging / pick-up) is shown to the rider on the delivery screen ("Note from the restaurant").
+- Validation: prep 5-120 min, minimum 0-5000, radius 1-50 km; 0 is accepted as a minimum order.
+- Note: restaurants created before this keep the minimum the admin typed when creating them (default 120 in older versions); it now really applies at checkout.
+
+---
+# Batch 10: order history date filter + customer call / chat
+
+## Restaurant portal -> Orders
+- Date filter: All time / Today / Yesterday / Last 7 days / Last 30 days / Pick dates (from - to). Works together with the status tabs, search and payment filter.
+  Shows how many orders are listed and the completed sales of that list. Orders without a recorded time (very old / cached) can not be placed on a day: they are hidden while a date
+  filter is on, and a note says how many.
+- "Download CSV": exactly the orders listed (order, date, time, customer name, area, items, amounts, payment, status, cancel reason). Customer phone and address are NOT exported.
+
+## Customer <-> restaurant chat (new)
+- Restaurant portal, order details: "Call customer" (phone dialer) and "Chat" (unread badge, quick replies like "Sorry, one item is finished. Can we replace it?").
+  (The label "Phone (Masked)" was wrong: the number was never masked, now it says "Phone".)
+- Customer tracking page: "Message <restaurant>" card + chat panel. Open while the order is active (placed -> delivered / completed / cancelled), then it closes.
+- Thread = `orders/{id}/restaurantChat`. Rules: only that order's customer and an ACTIVE partner of that order's restaurant can read / write; messages can not be edited; admin / staff can read (support).
+- `push-worker/chat-push.js` (new worker): pushes a chat message to the other person's phone when their app is closed (customer <-> restaurant AND customer <-> rider).
+  First run needs two collection-group indexes (the worker prints the links). Start: `pm2 start chat-push.js --name foodio-chat && pm2 save`
+- Publish firestore.rules again.
+
+---
+# Batch 11: Payments page (cancelled orders were counted)
+
+Found from the admin screenshot: a cancelled order was listed in Admin -> Payments as "Pending" and was added to "Gross Volume" and "Pending COD".
+- Payment status is now worked out where the order is read (`docToAdminOrder`), so Orders, Order details and Payments all agree:
+  cash-on-delivery order delivered = **Paid** (cash collected), cancelled = **Cancelled** (no money moved, new grey badge + filter), anything in progress = **Pending**.
+  (Before, nothing ever marked a delivered COD order as Paid, so it stayed "Pending" forever.)
+- Payments totals leave cancelled orders out: Gross Volume = all orders except cancelled, Settled & Paid = delivered COD, Pending COD = orders not delivered yet.
+  The header shows "Orders: N · M cancelled".
+- Payment ids are now `PAY-<order number>` (they used to be 1000 + position in the list, so every id shifted when a new order arrived).
+- Removed the invented "TXN-BK-88290..." transaction ids (there is no online gateway yet, so there is no real transaction id).
+- "Refund" button only for online payments (a delivered cash order can not be refunded from here). Online-paid cancelled orders (when the gateway exists) show "Refund due".
+- Settlements, Platform Revenue, Dashboard and Customers pages already counted only completed (delivered) orders, so cancelled orders never reached them.
+- Not tracked yet: the cash riders collect on COD orders and must hand over to Foodio (no "cash with rider" ledger).
+
+---
+# Batch 12: old restaurants can no longer come back + Test Data Cleanup tool
+
+## Old browser copies can't re-create restaurants
+`restaurantStorage.ts` used to upload the restaurants a browser remembered whenever Firestore returned an empty list. An old browser (test / deleted restaurants) could
+bring them back. Removed: restaurants are only created from the admin panel now.
+
+## Admin -> Test Data Cleanup (Super Admin only, `/admin/data-cleanup`)
+Removes old TEST orders and everything hanging on them, so Settlements / Platform Revenue / Payments / Dashboard start clean before launch.
+1. Choose "orders created BEFORE" date + time, and which orders (all, or only cancelled / unfinished and keep delivered ones). Optional: give promo codes back (on), delete payout requests (off).
+2. "Check what would be deleted": counts and a list (nothing is deleted).
+3. "Download backup (required)": a JSON file with every order that would go. The Delete button stays locked until it is downloaded.
+4. Type `DELETE <number>` to confirm, then "Delete permanently". The result is written to the Activity Log.
+- Deleted with an order: its chat messages (both threads), rider earning, rider review, restaurant review, dispatch card, and (optional) the promo use (counter -1).
+- Orders go LAST, so if something fails half way the orders are still listed and the tool can be run again.
+- Never touched: restaurants, riders, customers, staff, menus, offers, commission rates, settings. Orders from the last hour are always kept.
+- Server-side counters (`orderAlerts`, `orderPushState`, `dispatchAlerts`) are left; they are harmless.
+- No rules change needed (the admin could already delete these).
+
+---
+# Batch 13: Rider Cash (cash-on-delivery money riders hold)
+
+Problem: on a cash-on-delivery order the RIDER collects the customer's money, but nothing tracked how much each rider holds or hands back to Foodio.
+
+## Admin -> Finance -> Rider Cash (`/admin/rider-cash`, Super Admin / Finance / Operations)
+- Per rider: COD trips, **Collected** (total of his delivered cash-on-delivery orders, counted from the orders, nothing typed), **Handed over** (recorded by staff), **Cash in hand** (= collected - handed over), and **Oldest cash** (how long the oldest un-handed-over money has been with him: handovers are matched to the oldest orders first).
+- Top cards: cash with riders now, total collected, total handed over, longest unsettled.
+- "Record handover": amount (can not exceed what he holds), method (Cash at office / bKash / Nagad / Rocket / Bank transfer / Other), transaction reference (required for mobile money / bank), note. Saved with the staff member's name and written to the Activity Log.
+- Handover history. A saved handover can not be edited; only the Super Admin can delete a wrong one (also logged).
+- Cancelled orders collect nothing and are never counted.
+
+## Rider app -> Earnings
+- New card "Cash you hold for Foodio": collected / handed over / still with you + his latest handovers (live). Hidden until he has collected cash.
+
+## Database
+- New collection `cashHandovers` (rules: only admin / finance / operations staff can create; the rider can read his own; no edits; admin can delete). Publish firestore.rules again.
+- Test Data Cleanup has a new optional box to delete test handover records.
+
+## Not part of this
+- The rider's EARNING (delivery pay) is not netted against the cash he holds: both are shown separately (Settlements = what Foodio owes him, Rider Cash = what he owes Foodio). If you let riders keep their pay out of the cash, record the net amount received.

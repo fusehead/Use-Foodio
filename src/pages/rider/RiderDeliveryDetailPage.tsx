@@ -4,6 +4,7 @@ import { useRider } from '../../context/RiderContext';
 import { RiderLayout } from '../../components/rider/RiderLayout';
 import { DeliveryMap } from '../../components/rider/DeliveryMap';
 import { Button } from '../../components/common/Button';
+import { getStoredRestaurants } from '../../services/restaurantStorage';
 import {
   Store,
   MapPin,
@@ -152,6 +153,14 @@ export const RiderDeliveryDetailPage: React.FC = () => {
                 <h3 className="text-lg font-bold text-neutral-900">{delivery.restaurant.name}</h3>
                 <p className="text-xs text-neutral-500 mt-1">{delivery.restaurant.address}</p>
                 <p className="text-xs text-neutral-500 mt-0.5">Area: {delivery.restaurant.area}</p>
+                {(() => {
+                  const note = getStoredRestaurants().find(r => r.id === delivery.restaurant.id)?.riderNotes;
+                  return note ? (
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 mt-2">
+                      <strong>Note from the restaurant:</strong> {note}
+                    </p>
+                  ) : null;
+                })()}
               </div>
             </div>
 

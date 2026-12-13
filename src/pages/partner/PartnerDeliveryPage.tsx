@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { PartnerLayout } from '../../components/partner/PartnerLayout';
 import { usePartner } from '../../context/PartnerContext';
 import { Button } from '../../components/common/Button';
 import { RestaurantPinEditor } from '../../components/maps/RestaurantPinEditor';
-import { getStoredRestaurants, updateRestaurant } from '../../services/restaurantStorage';
+import { getStoredRestaurants } from '../../services/restaurantStorage';
 import { ArrowLeft, Save, CheckCircle2, Bike, Clock, ShieldCheck } from 'lucide-react';
 
 export const PartnerDeliveryPage: React.FC = () => {
@@ -27,20 +27,35 @@ export const PartnerDeliveryPage: React.FC = () => {
   );
 
   const [toast, setToast] = useState(false);
+  const [error, setError] = useState('');
+
+  // The saved values come from the cloud a moment after the page opens: show them.
+  const ds = restaurant.deliverySettings;
+  useEffect(() => {
+    setIsDeliveryAvailable(ds.isDeliveryAvailable);
+    setPrepTime(String(ds.preparationTimeMinutes));
+    setMinOrder(String(ds.minimumOrderAmount));
+    setRadius(String(ds.deliveryRadiusKm));
+    setInstructions(ds.specialInstructions);
+  }, [ds.isDeliveryAvailable, ds.preparationTimeMinutes, ds.minimumOrderAmount, ds.deliveryRadiusKm, ds.specialInstructions]);
   const storedRestaurant = getStoredRestaurants().find(x => x.id === restaurant.id || x.slug === restaurant.id);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    const prep = Number(prepTime);
+    const min = Number(minOrder);
+    const rad = Number(radius);
+    if (!Number.isFinite(prep) || prep < 5 || prep > 120) return setError('Kitchen prep time must be between 5 and 120 minutes.');
+    if (!Number.isFinite(min) || min < 0 || min > 5000) return setError('Minimum order must be between ৳0 and ৳5000.');
+    if (!Number.isFinite(rad) || rad < 1 || rad > 50) return setError('Delivery radius must be between 1 and 50 km.');
+    setError('');
     updateDeliverySettings({
       isDeliveryAvailable,
-      preparationTimeMinutes: Number(prepTime) || 20,
-      minimumOrderAmount: Number(minOrder) || 150,
-      deliveryRadiusKm: Number(radius) || 6.5,
+      preparationTimeMinutes: prep,
+      minimumOrderAmount: min,
+      deliveryRadiusKm: rad,
       specialInstructions: instructions,
     });
-    // Copy the radius onto the restaurant record so the customer's checkout uses it.
-    if (storedRestaurant && Number(radius) > 0) updateRestaurant(storedRestaurant.id, { deliveryRadiusKm: Number(radius) });
-
     setToast(true);
     setTimeout(() => setToast(false), 2500);
   };
@@ -51,7 +66,7 @@ export const PartnerDeliveryPage: React.FC = () => {
         {toast && (
           <div className="fixed bottom-6 right-6 z-50 bg-[#111418] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-bold animate-slideUp">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>Delivery settings updated successfully.</span>
+            <span>Saved and published to customers.</span>
           </div>
         )}
 
@@ -82,6 +97,7 @@ export const PartnerDeliveryPage: React.FC = () => {
           </div>
 
           <form onSubmit={handleSave} className="space-y-5 text-xs">
+            {error && <p className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 font-bold">{error}</p>}
             {/* Delivery Active Toggle */}
             <div className="p-4 rounded-2xl bg-neutral-50 border border-neutral-200 flex items-center justify-between">
               <div>
@@ -89,7 +105,7 @@ export const PartnerDeliveryPage: React.FC = () => {
                   Doorstep Delivery Availability
                 </strong>
                 <span className="text-neutral-500 text-xs">
-                  Allow customers to request rider dispatch to their address.
+                  Switch OFF to stop taking delivery orders (customers can still look at your menu).
                 </span>
               </div>
 
@@ -176,14 +192,14 @@ export const PartnerDeliveryPage: React.FC = () => {
                 className="w-full px-3.5 py-2.5 text-xs sm:text-sm border border-neutral-300 rounded-xl focus:ring-2 focus:ring-[#FF3B14] focus:outline-none"
               />
               <p className="text-[11px] text-neutral-400 mt-1">
-                Standard delivery coverage is 6.5 km from your restaurant.
+                Customers farther than this from your pin can not order. Customers also see a delivery estimate of about your prep time + 15 minutes.
               </p>
             </div>
 
             {/* Special Instructions for Foodio Dispatchers */}
             <div>
               <label className="block font-bold text-neutral-700 mb-1">
-                Special Packaging & Rider Instructions
+                Packaging & Rider Note (shown to the riders)
               </label>
               <textarea
                 rows={3}

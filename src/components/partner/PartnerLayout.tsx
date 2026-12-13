@@ -26,6 +26,7 @@ import {
   Flame,
 } from 'lucide-react';
 import { SoundGate } from '../common/SoundGate';
+import { scheduleState } from '../../services/openingHours';
 
 interface PartnerLayoutProps {
   children: React.ReactNode;
@@ -45,6 +46,8 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
     partnerLogout,
     isPartnerLoggedIn,
   } = usePartner();
+  // refreshed whenever this layout re-renders (status changes, new orders, ...)
+  const scheduleNow = scheduleState(restaurant.openingHours);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
@@ -286,6 +289,11 @@ export const PartnerLayout: React.FC<PartnerLayoutProps> = ({ children }) => {
 
           {/* Right Controls: Status Dropdown + Bell */}
           <div className="flex items-center gap-2.5 sm:gap-3">
+            {restaurant.status === 'open' && !scheduleNow.open && (
+              <span className="hidden md:inline text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                Outside your opening hours: customers see Closed. {scheduleNow.nextOpenText}
+              </span>
+            )}
             {/* Restaurant Status Selector */}
             <div className="relative">
               <button

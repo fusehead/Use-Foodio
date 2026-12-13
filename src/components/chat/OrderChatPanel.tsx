@@ -7,6 +7,7 @@ import {
   CHAT_MAX_LENGTH,
   CUSTOMER_QUICK_REPLIES,
   RIDER_QUICK_REPLIES,
+  ChatThread,
   sendChatMessage,
   chatErrorMessage,
 } from '../../services/orderChat';
@@ -27,6 +28,10 @@ interface Props {
   /** 'light' = customer site, 'dark' = rider app */
   theme: 'light' | 'dark';
   loadError?: string | null;
+  /** which conversation this is (default: the rider chat) */
+  thread?: ChatThread;
+  /** quick-reply chips; default = the customer's / rider's usual ones */
+  quickReplies?: string[];
 }
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -43,6 +48,8 @@ export const OrderChatPanel: React.FC<Props> = ({
   closedReason,
   theme,
   loadError,
+  thread = 'rider',
+  quickReplies,
 }) => {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -51,7 +58,7 @@ export const OrderChatPanel: React.FC<Props> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const dark = theme === 'dark';
-  const quick = role === 'customer' ? CUSTOMER_QUICK_REPLIES : RIDER_QUICK_REPLIES;
+  const quick = quickReplies || (role === 'customer' ? CUSTOMER_QUICK_REPLIES : RIDER_QUICK_REPLIES);
 
   useEffect(() => {
     if (open) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -76,7 +83,7 @@ export const OrderChatPanel: React.FC<Props> = ({
     setSending(true);
     setError(null);
     try {
-      await sendChatMessage(orderId, role, myName, msg);
+      await sendChatMessage(orderId, role, myName, msg, thread);
       setText('');
     } catch (e: any) {
       setError(chatErrorMessage(e));

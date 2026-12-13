@@ -226,6 +226,8 @@ const AdminSettingsPage = lazyPage(() => import('./pages/admin/AdminSettingsPage
 const AdminActivityLogPage = lazyPage(() => import('./pages/admin/AdminActivityLogPage'), 'AdminActivityLogPage');
 const AdminStaffPage = lazyPage(() => import('./pages/admin/AdminStaffPage'), 'AdminStaffPage');
 const AdminIntegrationsPage = lazyPage(() => import('./pages/admin/AdminIntegrationsPage'), 'AdminIntegrationsPage');
+const AdminRiderCashPage = lazyPage(() => import('./pages/admin/AdminRiderCashPage'), 'AdminRiderCashPage');
+const AdminDataCleanupPage = lazyPage(() => import('./pages/admin/AdminDataCleanupPage'), 'AdminDataCleanupPage');
 
 function AppShell() {
   const [isDownloadOpen, setIsDownloadOpen] = useState(false);
@@ -394,6 +396,7 @@ function AppShell() {
           <Route path="/admin/payments" element={<FinanceGuard><AdminPaymentsPage /></FinanceGuard>} />
           <Route path="/admin/settlements" element={<FinanceGuard><AdminSettlementsPage /></FinanceGuard>} />
           <Route path="/admin/payouts" element={<FinanceGuard><AdminPayoutRequestsPage /></FinanceGuard>} />
+          <Route path="/admin/rider-cash" element={<FinanceGuard><AdminRiderCashPage /></FinanceGuard>} />
           <Route path="/admin/reviews" element={<AdminGuard><AdminReviewsPage /></AdminGuard>} />
           <Route path="/admin/offers" element={<AdminGuard><AdminOffersPage /></AdminGuard>} />
           <Route path="/admin/categories" element={<AdminGuard><AdminCategoriesPage /></AdminGuard>} />
@@ -406,6 +409,7 @@ function AppShell() {
           <Route path="/admin/activity-log" element={<AdminGuard><AdminActivityLogPage /></AdminGuard>} />
           <Route path="/admin/staff" element={<SuperAdminGuard><AdminStaffPage /></SuperAdminGuard>} />
           <Route path="/admin/integrations" element={<SuperAdminGuard><AdminIntegrationsPage /></SuperAdminGuard>} />
+          <Route path="/admin/data-cleanup" element={<SuperAdminGuard><AdminDataCleanupPage /></SuperAdminGuard>} />
 
           {/* Fallback route */}
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -28,6 +28,15 @@ export function docToAdminOrder(d: any): AdminOrder {
   const addr = d.deliveryAddress || {};
   const isOnline = d.paymentMethod === 'online' || d.paymentMethod === 'bKash';
   const total = Number(d.total) || 0;
+  const lifecycle = deriveStatus(d);
+
+  // Payment status = what really happened to the money. Cash on delivery is collected by the rider when the order is delivered
+  // (nothing in the database changes at that moment, so it is worked out from the order's state). A cancelled order moved no money.
+  let paymentStatus: AdminOrder['paymentStatus'];
+  if (d.paymentStatus === 'Refunded') paymentStatus = 'Refunded';
+  else if (lifecycle === 'CANCELLED') paymentStatus = isOnline && d.paymentStatus === 'Paid' ? 'Paid' : 'Cancelled'; // online + cancelled = refund due (money is still held)
+  else if (isOnline) paymentStatus = d.paymentStatus || 'Paid';
+  else paymentStatus = lifecycle === 'DELIVERED' ? 'Paid' : 'Pending';
 
   return {
     id,
@@ -73,8 +82,8 @@ export function docToAdminOrder(d: any): AdminOrder {
     discount: Number(d.discount) || 0,
     total,
     paymentMethod: isOnline ? 'bKash' : 'COD',
-    paymentStatus: d.paymentStatus || (isOnline ? 'Paid' : 'Pending'),
-    status: deriveStatus(d),
+    paymentStatus,
+    status: lifecycle,
     createdAt: d.createdAt || '',
     createdAtMs: typeof d.createdAtMs === 'number' ? d.createdAtMs : undefined,
     cityId: d.cityId || districtOf(d.area || addr.area || ''),

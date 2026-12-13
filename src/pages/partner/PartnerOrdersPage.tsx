@@ -14,6 +14,8 @@ import {
   Eye,
   XCircle,
   Flame,
+  Download,
+  CalendarDays,
 } from 'lucide-react';
 import { RestaurantOrder, RestaurantOrderStatus } from '../../types';
 
@@ -23,6 +25,36 @@ export const PartnerOrdersPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'cod' | 'online'>('all');
+
+  // Date filter (the phone's own date; Bangladesh time for restaurants in Bangladesh)
+  type DatePreset = 'all' | 'today' | 'yesterday' | '7d' | '30d' | 'custom';
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+
+  const dateRange = useMemo((): { start: number; end: number } | null => {
+    const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const day = 86400000;
+    const today = startOfDay(new Date());
+    switch (datePreset) {
+      case 'today':
+        return { start: today, end: today + day };
+      case 'yesterday':
+        return { start: today - day, end: today };
+      case '7d':
+        return { start: today - 6 * day, end: today + day };
+      case '30d':
+        return { start: today - 29 * day, end: today + day };
+      case 'custom': {
+        if (!fromDate && !toDate) return null;
+        const start = fromDate ? startOfDay(new Date(`${fromDate}T00:00:00`)) : 0;
+        const end = toDate ? startOfDay(new Date(`${toDate}T00:00:00`)) + day : Number.MAX_SAFE_INTEGER;
+        return { start, end };
+      }
+      default:
+        return null;
+    }
+  }, [datePreset, fromDate, toDate]);
 
   // Reject modal state
   const [selectedOrderForReject, setSelectedOrderForReject] = useState<RestaurantOrder | null>(null);
@@ -36,6 +68,11 @@ export const PartnerOrdersPage: React.FC = () => {
       if (activeTab === 'ready' && order.status !== 'ready' && order.status !== 'picked_up') return false;
       if (activeTab === 'completed' && order.status !== 'completed') return false;
       if (activeTab === 'cancelled' && order.status !== 'cancelled') return false;
+
+      // Date filter: an order without a recorded time (very old / cached) can not be placed on a day, so it is left out
+      if (dateRange) {
+        if (!order.createdAtMs || order.createdAtMs < dateRange.start || order.createdAtMs >= dateRange.end) return false;
+      }
 
       // Payment filter
       if (paymentFilter !== 'all' && order.paymentMethod !== paymentFilter) return false;
@@ -51,7 +88,43 @@ export const PartnerOrdersPage: React.FC = () => {
 
       return true;
     });
-  }, [orders, activeTab, paymentFilter, searchQuery]);
+  }, [orders, activeTab, paymentFilter, searchQuery, dateRange]);
+
+  const undatedCount = dateRange ? orders.filter(o => !o.createdAtMs).length : 0;
+  const completedTotal = filteredOrders.filter(o => o.status === 'completed').reduce((sum, o) => sum + o.total, 0);
+
+  // CSV of exactly what is listed (customer phone and address are left out on purpose)
+  const exportCsv = () => {
+    const q = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const head = ['Order', 'Date', 'Time', 'Customer', 'Area', 'Items', 'Subtotal (BDT)', 'Discount (BDT)', 'Delivery fee (BDT)', 'Total (BDT)', 'Payment', 'Status', 'Cancel reason'];
+    const rows = filteredOrders.map(o => {
+      const d = o.createdAtMs ? new Date(o.createdAtMs) : null;
+      return [
+        o.id,
+        d ? d.toLocaleDateString('en-CA') : '',
+        d ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '',
+        o.customer.name,
+        o.customer.area,
+        o.items.map(it => `${it.quantity} x ${it.name}`).join('; '),
+        o.subtotal,
+        o.discount,
+        o.deliveryFee,
+        o.total,
+        o.paymentMethod === 'cod' ? 'Cash on delivery' : 'Online',
+        o.status,
+        o.cancelReason || '',
+      ];
+    });
+    // BOM so Excel reads Bangla names correctly
+    const csv = '\uFEFF' + [head, ...rows].map(r => r.map(q).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `foodio-orders-${new Date().toLocaleDateString('en-CA')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleAdvanceStatus = (order: RestaurantOrder) => {
     switch (order.status) {
@@ -198,6 +271,81 @@ export const PartnerOrdersPage: React.FC = () => {
                 <option value="online">Online Payment</option>
               </select>
             </div>
+          </div>
+        </div>
+
+        {/* Date filter + export */}
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-neutral-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_20px_rgba(16,24,40,0.05)] space-y-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+            <span className="flex items-center gap-1.5 text-neutral-500 mr-1">
+              <CalendarDays className="w-4 h-4" /> Date
+            </span>
+            {([
+              ['all', 'All time'],
+              ['today', 'Today'],
+              ['yesterday', 'Yesterday'],
+              ['7d', 'Last 7 days'],
+              ['30d', 'Last 30 days'],
+              ['custom', 'Pick dates'],
+            ] as [DatePreset, string][]).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setDatePreset(id)}
+                className={`px-3 py-1.5 rounded-xl cursor-pointer transition-all ${
+                  datePreset === id ? 'bg-[#111418] text-white' : 'bg-neutral-50 hover:bg-neutral-100 text-neutral-600'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {datePreset === 'custom' && (
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <label className="flex items-center gap-2 text-neutral-500 font-bold">
+                From
+                <input
+                  type="date"
+                  value={fromDate}
+                  max={toDate || undefined}
+                  onChange={e => setFromDate(e.target.value)}
+                  className="px-3 py-1.5 border border-neutral-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF3B14]"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-neutral-500 font-bold">
+                To
+                <input
+                  type="date"
+                  value={toDate}
+                  min={fromDate || undefined}
+                  onChange={e => setToDate(e.target.value)}
+                  className="px-3 py-1.5 border border-neutral-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF3B14]"
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-neutral-100 text-xs">
+            <p className="text-neutral-500">
+              <strong className="text-neutral-900">{filteredOrders.length}</strong> order{filteredOrders.length === 1 ? '' : 's'} shown
+              {completedTotal > 0 && (
+                <>
+                  {' '}
+                  · completed sales <strong className="text-neutral-900">৳{completedTotal.toLocaleString()}</strong>
+                </>
+              )}
+              {undatedCount > 0 && <span className="text-amber-700"> · {undatedCount} old order{undatedCount === 1 ? '' : 's'} without a date are hidden</span>}
+            </p>
+            <button
+              type="button"
+              onClick={exportCsv}
+              disabled={filteredOrders.length === 0}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download CSV
+            </button>
           </div>
         </div>
 

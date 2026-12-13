@@ -29,6 +29,12 @@ export interface MenuItem {
   rating?: number;
   dietary?: 'veg' | 'non-veg';
   spicy?: boolean;
+  /** false = sold out (set by the restaurant). Missing = available. */
+  available?: boolean;
+  /** Regular price when the restaurant runs a sale on this dish (`price` is then the sale price). */
+  originalPrice?: number;
+  /** Preparation time in minutes (set by the restaurant). */
+  prepTime?: number;
   /** Sizes / portions. When present, `price` is the cheapest size ("from" price). */
   variants?: MenuItemVariant[];
   /** Set only on cart items: the menu dish this cart line was created from. */
@@ -56,6 +62,14 @@ export interface Restaurant {
   status: 'open' | 'closed';
   /** Epoch ms. While set in the future the restaurant is temporarily paused; it reopens by itself after this time. */
   pausedUntil?: number;
+  /** The weekly schedule the owner published. When set, the restaurant shows Closed outside these hours (Bangladesh time). */
+  weeklyHours?: WeeklyOpeningHours[];
+  /** Worked out on this device, never stored: what the owner switched (Open / Closed), before the schedule is applied. */
+  manualOpen?: boolean;
+  /** Worked out on this device, never stored: closed only because of the opening hours. */
+  closedBySchedule?: boolean;
+  /** Worked out on this device, never stored: e.g. "Opens today at 11:00 AM". */
+  nextOpenText?: string;
   location: string;
   address: string;
   area: string;
@@ -64,6 +78,12 @@ export interface Restaurant {
   lng?: number;
   /** How far (km) this restaurant delivers. Falls back to the city's serviceRadiusKm. */
   deliveryRadiusKm?: number;
+  /** Kitchen preparation time (minutes), set by the restaurant. The customer's delivery estimate is worked out from it. */
+  prepTimeMinutes?: number;
+  /** false = the restaurant switched doorstep delivery off (customers can look, but not order). Missing = on. */
+  deliveryAvailable?: boolean;
+  /** Packaging / pick-up note for the riders, written by the restaurant. */
+  riderNotes?: string;
   /** True once the admin or the restaurant confirmed the pin on the map (an address-found pin is only a guess). */
   pinVerified?: boolean;
   featured?: boolean;

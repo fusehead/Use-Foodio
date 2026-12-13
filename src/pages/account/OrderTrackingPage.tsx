@@ -9,7 +9,7 @@ import { useRoadRoute } from '../../services/routing';
 import { RateRiderCard } from '../../components/account/RateRiderCard';
 import { RateRestaurantCard } from '../../components/account/RateRestaurantCard';
 import { OrderChatPanel } from '../../components/chat/OrderChatPanel';
-import { useOrderChat } from '../../services/orderChat';
+import { useOrderChat, CUSTOMER_TO_RESTAURANT_QUICK_REPLIES } from '../../services/orderChat';
 import {
   Check,
   ChevronRight,
@@ -202,6 +202,38 @@ const Timeline: React.FC<{ order: Order; stage: number }> = ({ order, stage }) =
   );
 };
 
+/* ------------------------------------------------------------------ restaurant chat */
+
+const RestaurantChatCard: React.FC<{ order: Order; unread: number; onChat: () => void }> = ({ order, unread, onChat }) => {
+  // open from the moment the order is placed until it is delivered or cancelled
+  if (!order.restaurantId || order.status === 'cancelled' || order.status === 'delivered') return null;
+  return (
+    <div className={`${card} p-4 flex items-center justify-between gap-3`}>
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="w-10 h-10 rounded-2xl bg-orange-50 text-[#FF3B14] flex items-center justify-center shrink-0">
+          <MessageSquare className="w-5 h-5" />
+        </div>
+        <div className="min-w-0">
+          <div className="text-sm font-bold text-neutral-900 truncate">Message {order.restaurantName}</div>
+          <div className="text-xs text-neutral-500">Ask about your food or tell them something.</div>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onChat}
+        className="relative shrink-0 px-4 py-2 rounded-xl text-xs font-bold bg-neutral-900 hover:bg-neutral-800 text-white transition-colors cursor-pointer"
+      >
+        Chat
+        {unread > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-[#FF3B14] text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white">
+            {unread > 9 ? '9+' : unread}
+          </span>
+        )}
+      </button>
+    </div>
+  );
+};
+
 /* ------------------------------------------------------------------ rider */
 
 const RiderCard: React.FC<{ order: Order; stage: number; unread: number; onChat: () => void }> = ({ order, stage, unread, onChat }) => {
@@ -304,6 +336,11 @@ export const OrderTrackingPage: React.FC = () => {
   const [chatOpen, setChatOpen] = useState(false);
   const chatEnabled = !!order?.rider && order?.status !== 'cancelled';
   const chat = useOrderChat(order?.id, 'customer', chatEnabled, chatOpen);
+
+  // Chat with the restaurant: open while the order is active
+  const [restChatOpen, setRestChatOpen] = useState(false);
+  const restChatEnabled = !!order?.restaurantId && order?.status !== 'cancelled' && order?.status !== 'delivered';
+  const restChat = useOrderChat(order?.id, 'customer', restChatEnabled, restChatOpen, 'restaurant');
 
   // Clock tick for "updated x sec ago" and the minutes-left counter
   const [now, setNow] = useState(() => Date.now());
@@ -469,7 +506,8 @@ export const OrderTrackingPage: React.FC = () => {
             )}
 
             {/* Rider card shows here on phones, in the right column on desktop */}
-            <div className="lg:hidden">
+            <div className="lg:hidden space-y-5">
+              <RestaurantChatCard order={order} unread={restChat.unread} onChat={() => setRestChatOpen(true)} />
               <RiderCard order={order} stage={stage} unread={chat.unread} onChat={() => setChatOpen(true)} />
             </div>
 
@@ -486,6 +524,7 @@ export const OrderTrackingPage: React.FC = () => {
           {/* Right: rider, delivery details, receipt */}
           <div className="lg:col-span-5 space-y-5">
             <div className="hidden lg:block space-y-5">
+              <RestaurantChatCard order={order} unread={restChat.unread} onChat={() => setRestChatOpen(true)} />
               <RiderCard order={order} stage={stage} unread={chat.unread} onChat={() => setChatOpen(true)} />
               {delivered && <RateRestaurantCard order={order} />}
               {delivered && <RateRiderCard order={order} />}
@@ -594,6 +633,23 @@ export const OrderTrackingPage: React.FC = () => {
           loadError={chat.error}
           theme="light"
           closedReason={delivered ? 'This delivery is complete, so the chat is closed.' : cancelled ? 'This order was cancelled.' : undefined}
+        />
+      )}
+      {order.restaurantId && (
+        <OrderChatPanel
+          open={restChatOpen}
+          onClose={() => setRestChatOpen(false)}
+          orderId={order.id}
+          role="customer"
+          thread="restaurant"
+          myName={addr.customerName || user?.name || 'Customer'}
+          otherName={order.restaurantName}
+          otherSubtitle="The restaurant preparing your order"
+          messages={restChat.messages}
+          loadError={restChat.error}
+          theme="light"
+          quickReplies={CUSTOMER_TO_RESTAURANT_QUICK_REPLIES}
+          closedReason={delivered ? 'This order was delivered, so the chat is closed.' : cancelled ? 'This order was cancelled.' : undefined}
         />
       )}
     </AccountLayout>

@@ -221,9 +221,10 @@ export const CheckoutPage: React.FC = () => {
     }
 
     // Minimum order amount set by the admin (Settings -> Orders)
-    const minOrder = getPlatformPublic().minimumOrderAmount;
+    const restaurantMin = cartRestaurant?.minimumOrder || 0;
+    const minOrder = Math.max(getPlatformPublic().minimumOrderAmount, restaurantMin);
     if (minOrder > 0 && subtotal < minOrder) {
-      setPlaceError(`The minimum order is ৳${minOrder}. Please add items worth ৳${Math.ceil(minOrder - subtotal)} more.`);
+      setPlaceError(`The minimum order at this restaurant is ৳${minOrder}. Please add items worth ৳${Math.ceil(minOrder - subtotal)} more.`);
       return;
     }
 

@@ -87,7 +87,8 @@ export interface AdminOrder {
   discount: number;
   total: number;
   paymentMethod: 'COD' | 'bKash' | 'Nagad' | 'Card';
-  paymentStatus: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
+  /** Pending = cash not collected yet · Paid = cash collected on delivery / online payment received · Cancelled = order cancelled, no money moved */
+  paymentStatus: 'Pending' | 'Paid' | 'Failed' | 'Refunded' | 'Cancelled';
   status: OrderLifecycleStatus;
   createdAt: string;
   /** City (district) of the order, saved by the customer app. Older orders get it from the delivery area. */

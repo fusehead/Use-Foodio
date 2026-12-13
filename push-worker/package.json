@@ -11,7 +11,8 @@
     "dispatch": "node dispatch-alert.js",
     "status": "node order-status-push.js",
     "rating": "node rating-sync.js",
-    "timeout": "node order-timeout.js"
+    "timeout": "node order-timeout.js",
+    "chat": "node chat-push.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

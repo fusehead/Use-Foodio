@@ -88,7 +88,7 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({ restaurant, onCl
                 : 'bg-neutral-900/90 text-neutral-300 backdrop-blur-xs'
             }`}
           >
-            {restaurant.isOpen ? 'Open Now' : 'Closed'}
+            {restaurant.isOpen ? 'Open Now' : restaurant.closedBySchedule && restaurant.nextOpenText ? restaurant.nextOpenText : 'Closed'}
           </span>
         </div>
       </div>

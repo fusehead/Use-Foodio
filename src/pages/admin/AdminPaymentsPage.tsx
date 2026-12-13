@@ -38,18 +38,21 @@ export const AdminPaymentsPage: React.FC = () => {
     customerName: '',
   });
 
-  // Synthesize payment items from all platform orders
-  const payments = orders.map((order, idx) => ({
-    id: `PAY-${1000 + idx}`,
+  // One payment line per order. The payment status comes from what really happened to the order (see docToAdminOrder):
+  // delivered cash-on-delivery = Paid (cash collected), cancelled = Cancelled (no money moved), otherwise Pending.
+  // Payment ids follow the order number, so they never change when new orders arrive.
+  const payments = orders.map(order => ({
+    id: `PAY-${order.orderNumber}`,
     orderId: order.id,
     orderNumber: order.orderNumber,
     customer: order.customer.name,
     customerPhone: order.customer.phone,
     amount: order.total,
     method: order.paymentMethod,
-    status: order.paymentStatus || (order.status === 'DELIVERED' ? 'Paid' : 'Pending'),
+    status: order.paymentStatus,
     date: order.createdAt,
-    transactionId: order.paymentMethod !== 'COD' ? `TXN-BK-${88290 + idx}` : undefined,
+    refundDue: order.refundDue === true && order.paymentStatus === 'Paid',
+    transactionId: undefined as string | undefined, // no online gateway is connected yet, so there is no real transaction id to show
   }));
 
   const filtered = payments.filter(p => {
@@ -65,10 +68,13 @@ export const AdminPaymentsPage: React.FC = () => {
     return matchesSearch && matchesMethod && matchesStatus;
   });
 
-  const totalGross = payments.reduce((acc, p) => acc + p.amount, 0);
-  const totalPaid = payments.filter(p => p.status === 'Paid').reduce((acc, p) => acc + p.amount, 0);
-  const totalPending = payments.filter(p => p.status === 'Pending').reduce((acc, p) => acc + p.amount, 0);
+  // Cancelled orders are not sales: they are left out of every total.
+  const live = payments.filter(p => p.status !== 'Cancelled');
+  const totalGross = live.reduce((acc, p) => acc + p.amount, 0);
+  const totalPaid = live.filter(p => p.status === 'Paid').reduce((acc, p) => acc + p.amount, 0);
+  const totalPending = live.filter(p => p.status === 'Pending').reduce((acc, p) => acc + p.amount, 0);
   const totalRefunded = payments.filter(p => p.status === 'Refunded').reduce((acc, p) => acc + p.amount, 0);
+  const cancelledCount = payments.length - live.length;
 
   const handleOpenRefund = (p: typeof payments[0]) => {
     setRefundModal({
@@ -104,7 +110,8 @@ export const AdminPaymentsPage: React.FC = () => {
           </div>
 
           <div className="px-3.5 py-1.5 bg-neutral-900 border border-neutral-800 rounded-xl text-xs font-bold text-neutral-300">
-            Total Transactions: <strong className="text-white">{payments.length}</strong>
+            Orders: <strong className="text-white">{live.length}</strong>
+            {cancelledCount > 0 && <span className="text-neutral-500"> · {cancelledCount} cancelled</span>}
           </div>
         </div>
 
@@ -116,7 +123,7 @@ export const AdminPaymentsPage: React.FC = () => {
               <DollarSign className="w-4 h-4 text-emerald-400" />
             </div>
             <p className="text-2xl font-black text-white">৳{totalGross.toLocaleString()}</p>
-            <span className="text-[10px] text-neutral-400">Total processed GMV</span>
+            <span className="text-[10px] text-neutral-400">All orders except cancelled</span>
           </div>
 
           <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl">
@@ -125,7 +132,7 @@ export const AdminPaymentsPage: React.FC = () => {
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
             </div>
             <p className="text-2xl font-black text-emerald-400">৳{totalPaid.toLocaleString()}</p>
-            <span className="text-[10px] text-neutral-400">Successfully collected</span>
+            <span className="text-[10px] text-neutral-400">Delivered, cash collected</span>
           </div>
 
           <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl">
@@ -134,7 +141,7 @@ export const AdminPaymentsPage: React.FC = () => {
               <Clock className="w-4 h-4 text-amber-400" />
             </div>
             <p className="text-2xl font-black text-amber-400">৳{totalPending.toLocaleString()}</p>
-            <span className="text-[10px] text-neutral-400">In courier transit</span>
+            <span className="text-[10px] text-neutral-400">Orders not delivered yet</span>
           </div>
 
           <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl">
@@ -185,6 +192,7 @@ export const AdminPaymentsPage: React.FC = () => {
               <option value="Pending">Pending</option>
               <option value="Failed">Failed</option>
               <option value="Refunded">Refunded</option>
+              <option value="Cancelled">Cancelled</option>
             </select>
           </div>
         </div>
@@ -264,6 +272,8 @@ export const AdminPaymentsPage: React.FC = () => {
                               ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
                               : p.status === 'Refunded'
                               ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                              : p.status === 'Cancelled'
+                              ? 'bg-neutral-800 text-neutral-500 border border-neutral-700 line-through'
                               : 'bg-neutral-800 text-neutral-400'
                           }`}
                         >
@@ -272,7 +282,13 @@ export const AdminPaymentsPage: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {p.status === 'Paid' && (
+                          {p.refundDue && (
+                            <span className="px-2 py-1 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-bold">
+                              Refund due
+                            </span>
+                          )}
+                          {/* a delivered cash-on-delivery order is never refunded here: refund only applies to online payments */}
+                          {p.status === 'Paid' && p.method !== 'COD' && (
                             <button
                               type="button"
                               onClick={() => handleOpenRefund(p)}

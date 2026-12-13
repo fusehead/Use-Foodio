@@ -33,6 +33,7 @@ export const FoodQuickViewModal: React.FC<FoodQuickViewModalProps> = ({
   const selectedVariant = variants ? variants.find(v => v.id === variantId) || variants[0] : undefined;
   const unitPrice = selectedVariant ? selectedVariant.price : item.price;
   const totalPrice = unitPrice * quantity;
+  const soldOut = item.available === false;
 
   const handleAdd = () => {
     const success = addToCart(
@@ -163,10 +164,10 @@ export const FoodQuickViewModal: React.FC<FoodQuickViewModalProps> = ({
             fullWidth
             icon={<ShoppingBag className="w-4 h-4" />}
             onClick={handleAdd}
-            disabled={closed}
+            disabled={closed || soldOut}
             className="sm:w-auto flex-1"
           >
-            {closed ? 'Restaurant is closed right now' : `Add to Cart — ৳${totalPrice}`}
+            {soldOut ? 'Sold out right now' : closed ? 'Restaurant is closed right now' : `Add to Cart — ৳${totalPrice}`}
           </Button>
         </div>
       </div>
