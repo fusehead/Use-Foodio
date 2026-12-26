@@ -14,6 +14,7 @@ jobs:
         app: [customer, restaurant, rider]
     env:
       VITE_APP_MODE: ${{ matrix.app }}
+      VITE_BUILD_NUMBER: ${{ github.run_number }}
       VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
       VITE_BARIKOI_API_KEY: ${{ secrets.VITE_BARIKOI_API_KEY }}
     steps:
@@ -116,56 +117,48 @@ jobs:
           grep -q 'usesCleartextTraffic' $M || sed -i 's#<application#<application android:usesCleartextTraffic="false"#' $M
           grep -n "allowBackup\|usesCleartextTraffic" $M
 
-      - name: Use fixed signing key and unique version (so the APK updates over the installed app)
-        env:
-          # Optional: base64 of a PRIVATE keystore (alias androiddebugkey, passwords "android"). See deploy/VPS_SECURITY.md.
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      - name: Unique version number (needed for updates)
         run: |
-          mkdir -p ~/.android
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
-            echo "Signing with the private keystore from GitHub Secrets"
-          else
-            cp android-res/debug.keystore ~/.android/debug.keystore
-            echo "WARNING: signing with the public debug.keystore from the repo"
-          fi
-          echo "=== SHA-1 of the signing keystore (add this in Firebase -> Project settings -> Android app -> Add fingerprint) ==="
-          keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android 2>&1 | grep -E "SHA1|SHA256" || echo "could not read keystore"
           sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" android/app/build.gradle
           sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
 
-      - name: Build debug APK
+      - name: Build release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          if ! ./gradlew assembleDebug; then
+          if ! ./gradlew assembleRelease; then
             if [ -d ../node_modules/@capacitor-community/background-geolocation ]; then
               echo "Build failed with the background location plugin - retrying without it"
               (cd .. && npm uninstall @capacitor-community/background-geolocation && npx cap sync android)
-              ./gradlew assembleDebug
+              ./gradlew assembleRelease
             else
               exit 1
             fi
           fi
 
-      - name: Google sign-in check (compare with Firebase)
+      - name: Sign with the Foodio release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          APK=android/app/build/outputs/apk/debug/app-debug.apk
-          echo "=== The SHA-1 this APK is really signed with (must be in Firebase -> Project settings -> your Android app) ==="
-          APKSIGNER=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
-          if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --print-certs "$APK" | grep -E "SHA-1|SHA-256" || true
-          else
-            echo "apksigner not found"
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Add the secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD"
+            exit 1
           fi
-          keytool -printcert -jarfile "$APK" | grep -E "SHA1|SHA-1" || true
-          echo "=== Web client id the app will use for Google sign-in ==="
-          grep -rh "default_web_client_id" android/app/build/generated/res 2>/dev/null | head -2 || true
-          [ -f android/app/google-services.json ] && echo "google-services.json is inside this build" || echo "WARNING: google-services.json is NOT in this build"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          TOOLS=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -1)
+          OUT=android/app/build/outputs/apk/release
+          "$TOOLS/zipalign" -f -p 4 $OUT/app-release-unsigned.apk $OUT/aligned.apk
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out $OUT/app-release.apk $OUT/aligned.apk
+          rm "$RUNNER_TEMP/release.jks"
+          echo "=== SHA-1 / SHA-256 of this APK (must be in Firebase) ==="
+          "$TOOLS/apksigner" verify --print-certs $OUT/app-release.apk | grep -E "SHA-1|SHA-256"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: foodio-${{ matrix.app }}-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk

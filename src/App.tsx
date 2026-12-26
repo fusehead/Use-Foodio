@@ -11,6 +11,7 @@ import { FavoritesProvider } from './context/FavoritesContext';
 import { LocationProvider } from './context/LocationContext';
 import { APP_MODE, IS_APP } from './appMode';
 import { AppHomePage } from './pages/AppHomePage';
+import { UpdateGate } from './components/app/UpdateGate';
 const AppExplorePage = lazyPage(() => import('./pages/AppExplorePage'), 'AppExplorePage');
 const AppOffersPage = lazyPage(() => import('./pages/AppOffersPage'), 'AppOffersPage');
 const AppSearchPage = lazyPage(() => import('./pages/AppSearchPage'), 'AppSearchPage');
@@ -480,6 +481,7 @@ export default function App() {
                     <ReadyGate />
                     <AnalyticsTracker />
                     {IS_APP && <OfflineBanner />}
+                    {IS_APP && <UpdateGate />}
                     {IS_APP && <BackButtonHandler />}
                     {IS_APP && <PushRegistrar />}
                     <AppContent />

@@ -441,7 +441,7 @@ export const AdminStaffPage: React.FC = () => {
                       <td className="py-3.5 px-4">
                         <span
                           className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
-                            emp.role === 'Super Admin'
+                            (emp.role as string) === 'Super Admin'
                               ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
                               : emp.role === 'Operations Manager'
                               ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
