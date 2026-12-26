@@ -16,6 +16,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { computeAdminStats } from '../../services/adminStats';
+import { useRiderPayByOrder } from '../../services/riderEarnings';
 import { useRateResolver } from '../../context/useRateResolver';
 import { AdminCitySelect, orderCity } from '../../components/admin/AdminCitySelect';
 
@@ -32,9 +33,10 @@ export const AdminReportsPage: React.FC = () => {
     () => (city === 'ALL' ? orders : orders.filter(o => orderCity(o) === city)),
     [orders, city]
   );
+  const riderPay = useRiderPayByOrder();
   const stats = useMemo(
-    () => computeAdminStats(cityOrders, rateFor, dateRange === 'TODAY' ? 1 : dateRange === '30D' ? 30 : 7),
-    [cityOrders, rateFor, dateRange]
+    () => computeAdminStats(cityOrders, rateFor, dateRange === 'TODAY' ? 1 : dateRange === '30D' ? 30 : 7, riderPay),
+    [cityOrders, rateFor, dateRange, riderPay]
   );
   const orderData = stats.orderDays;
   const revenueData = stats.revenueDays;
@@ -157,7 +159,7 @@ export const AdminReportsPage: React.FC = () => {
               <Bike className="w-4 h-4 text-emerald-400" />
             </div>
             <p className="text-2xl font-black text-emerald-400">৳{totalRiderPay.toLocaleString()}</p>
-            <span className="text-[10px] text-neutral-400">Delivery fees collected</span>
+            <span className="text-[10px] text-neutral-400">Paid to riders (fixed rate)</span>
           </div>
         </div>
 

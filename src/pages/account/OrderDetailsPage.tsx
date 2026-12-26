@@ -19,6 +19,7 @@ import {
   ChevronRight,
   Phone,
 } from 'lucide-react';
+import { useOrderPhone } from '../../services/orderContact';
 
 export const OrderDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -29,6 +30,7 @@ export const OrderDetailsPage: React.FC = () => {
   const [downloadSuccess, setDownloadSuccess] = useState(false);
 
   const order = id ? getOrderById(id) : undefined;
+  const deliveryPhone = useOrderPhone(order?.id, order?.deliveryAddress?.phone);
 
   if (!order) {
     return (
@@ -250,7 +252,7 @@ export const OrderDetailsPage: React.FC = () => {
                 <div>{order.deliveryAddress.area}, Bangladesh</div>
                 <div className="flex items-center gap-1.5 pt-1 text-neutral-500">
                   <Phone className="w-3.5 h-3.5 text-neutral-400" />
-                  <span>{order.deliveryAddress.phone}</span>
+                  <span>{deliveryPhone}</span>
                 </div>
               </div>
             </div>

@@ -9,6 +9,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   onSnapshot,
   Unsubscribe,
 } from 'firebase/firestore';
@@ -261,8 +262,27 @@ export async function deleteRestaurantFromFirestore(restaurantId: string): Promi
  */
 export async function saveOrderToFirestore(order: any): Promise<void> {
   try {
-    const docRef = doc(db, ORDERS_COLLECTION, order.id || order.orderId);
-    await setDoc(docRef, order, { merge: true });
+    const orderId = order.id || order.orderId;
+    // The customer's phone number is NOT saved on the order (the restaurant can read the order document).
+    // It goes into the private document orders/{id}/private/contact, written in the same batch.
+    const { phone: topPhone, ...rest } = order;
+    const addr = rest.deliveryAddress && typeof rest.deliveryAddress === 'object' ? rest.deliveryAddress : null;
+    const phone = String(topPhone || addr?.phone || '');
+    let publicOrder = rest;
+    if (addr) {
+      const { phone: _drop, ...addrWithoutPhone } = addr;
+      publicOrder = { ...rest, deliveryAddress: addrWithoutPhone };
+    }
+    const batch = writeBatch(db);
+    batch.set(doc(db, ORDERS_COLLECTION, orderId), publicOrder, { merge: true });
+    if (phone) {
+      batch.set(doc(db, ORDERS_COLLECTION, orderId, 'private', 'contact'), {
+        phone,
+        customerId: order.customerId || '',
+        createdAt: Date.now(),
+      });
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${ORDERS_COLLECTION}/${order.id || order.orderId}`);
   }

@@ -12,7 +12,6 @@ import {
   Bike,
   AlertCircle,
   XCircle,
-  Phone,
   Store,
   DollarSign,
   MessageSquare,
@@ -238,26 +237,12 @@ export const PartnerOrderDetailsPage: React.FC = () => {
                 <span className="font-bold text-neutral-900">{order.customer.name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-neutral-500">Phone:</span>
-                <span className="font-mono text-neutral-800">{order.customer.phone}</span>
-              </div>
-              <div className="flex justify-between">
                 <span className="text-neutral-500">Bangladesh Zone:</span>
                 <span className="font-bold text-[#FF3B14]">{order.customer.area}</span>
               </div>
             </div>
             {!chatClosed && (
-              <div className="grid grid-cols-2 gap-2.5 pt-2">
-                <a
-                  href={order.customer.phone ? `tel:${order.customer.phone.replace(/[^+\d]/g, '')}` : undefined}
-                  aria-disabled={!order.customer.phone}
-                  className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-colors ${
-                    order.customer.phone ? 'bg-[#FF3B14] hover:bg-[#e03410] text-white' : 'bg-neutral-100 text-neutral-400 pointer-events-none'
-                  }`}
-                >
-                  <Phone className="w-4 h-4" />
-                  <span>Call customer</span>
-                </a>
+              <div className="grid grid-cols-1 gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setChatOpen(true)}

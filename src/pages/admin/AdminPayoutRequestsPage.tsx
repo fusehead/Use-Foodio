@@ -3,6 +3,7 @@ import { useAdmin } from '../../context/AdminContext';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { auth, subscribeToOrders } from '../../services/firebase';
 import { subscribeAllRiderEarnings } from '../../services/riderEarnings';
+import { subscribeAllHandovers, isCollectedCod, computeRiderCash, CashHandover } from '../../services/cashLedger';
 import { useRateResolver } from '../../context/useRateResolver';
 import {
   MFS_LABEL,
@@ -27,6 +28,7 @@ export const AdminPayoutRequestsPage: React.FC = () => {
   const [loaded, setLoaded] = useState(false);
   const [rawOrders, setRawOrders] = useState<any[]>([]);
   const [riderEarnings, setRiderEarnings] = useState<{ riderId: string; total: number }[]>([]);
+  const [handovers, setHandovers] = useState<CashHandover[]>([]);
 
   const [tab, setTab] = useState<Tab>('pending');
   const [kind, setKind] = useState<Kind>('all');
@@ -46,10 +48,12 @@ export const AdminPayoutRequestsPage: React.FC = () => {
     });
     const u2 = subscribeToOrders(setRawOrders);
     const u3 = subscribeAllRiderEarnings(r => setRiderEarnings(r as any));
+    const u4 = subscribeAllHandovers(setHandovers);
     return () => {
       u1();
       u2();
       u3();
+      u4();
     };
   }, []);
 
@@ -63,6 +67,15 @@ export const AdminPayoutRequestsPage: React.FC = () => {
       rawOrders.filter(o => o.restaurantId === p.entityId),
       rate
     );
+  };
+
+  /** Cash-on-delivery money this RIDER still holds (collected from customers, not yet handed over to Foodio). 0 for restaurants. */
+  const cashInHandFor = (p: PayoutRequest): number => {
+    if (p.entityType !== 'rider') return 0;
+    const lines = rawOrders
+      .filter(o => o.riderId === p.entityId && isCollectedCod(o))
+      .map(o => ({ orderId: o.id, orderNumber: o.orderNumber || o.id, at: Number(o.createdAtMs) || 0, amount: Number(o.total) || 0 }));
+    return computeRiderCash(p.entityId, lines, handovers).inHand;
   };
 
   /** Earned minus every OTHER pending/paid request of the same account = the most this request may be. */
@@ -302,6 +315,12 @@ export const AdminPayoutRequestsPage: React.FC = () => {
                         Earned {fmt(earnedFor(p))} • this request can be at most {fmt(Math.max(0, capacity))}
                         {over ? ' — amount is higher than what they earned, check before paying.' : ''}
                       </p>
+                      {cashInHandFor(p) > 0 && (
+                        <p className="text-[11px] flex items-center gap-1.5 font-bold text-amber-400">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          This rider still holds {fmt(cashInHandFor(p))} of cash-on-delivery money. Record the handover before paying.
+                        </p>
+                      )}
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => openReject(p)}
@@ -338,6 +357,11 @@ export const AdminPayoutRequestsPage: React.FC = () => {
                     : `${payModal.bankName}, A/C ${payModal.accountNumber}`}
                   ). Their portal will show it as paid right away.
                 </p>
+                {cashInHandFor(payModal) > 0 && (
+                  <p className="text-xs font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">
+                    Warning: {payModal.entityName} still holds {fmt(cashInHandFor(payModal))} of cash-on-delivery money that belongs to Foodio. Record the cash handover first.
+                  </p>
+                )}
                 <input
                   value={reference}
                   onChange={e => setReference(e.target.value)}

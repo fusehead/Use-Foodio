@@ -222,7 +222,6 @@ export const RiderDeliveryDetailPage: React.FC = () => {
                       <strong className="text-orange-600 mr-2">{item.quantity}x</strong>
                       {item.name}
                     </span>
-                    <span className="text-neutral-500">৳{item.price * item.quantity}</span>
                   </div>
                 ))}
               </div>

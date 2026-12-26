@@ -21,6 +21,7 @@ import {
   ChevronRight,
   ExternalLink,
 } from 'lucide-react';
+import { useOrderPhone } from '../../services/orderContact';
 
 export const AdminDeliveryDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -29,6 +30,7 @@ export const AdminDeliveryDetailPage: React.FC = () => {
 
   const delivery = deliveries.find(d => d.id === id || d.deliveryNumber === id);
   const order = delivery ? orders.find(o => o.id === delivery.orderId) : undefined;
+  const customerPhone = useOrderPhone(order?.id, order?.customer.phone);
   const markers: MapMarker[] = [];
   if (delivery) {
     const c = delivery.coordinates;
@@ -270,10 +272,10 @@ export const AdminDeliveryDetailPage: React.FC = () => {
             </div>
 
             <div className="pt-2 border-t border-neutral-800 flex items-center justify-between text-xs">
-              <span className="text-neutral-400">{order?.customer.phone || '-'}</span>
+              <span className="text-neutral-400">{customerPhone || '-'}</span>
               <button
                 type="button"
-                onClick={() => handleCall('Customer', order?.customer.phone || '')}
+                onClick={() => handleCall('Customer', customerPhone || '')}
                 className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-[11px] transition-colors cursor-pointer flex items-center gap-1"
               >
                 <Phone className="w-3 h-3 text-[#FF3B14]" /> Call

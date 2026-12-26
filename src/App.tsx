@@ -130,6 +130,7 @@ const PrivacyPolicyPage = lazyPage(() => import('./pages/legal/PrivacyPolicyPage
 const TermsPage = lazyPage(() => import('./pages/legal/TermsPage'), 'TermsPage');
 const CookiePolicyPage = lazyPage(() => import('./pages/legal/CookiePolicyPage'), 'CookiePolicyPage');
 const CheckoutPage = lazyPage(() => import('./pages/CheckoutPage'), 'CheckoutPage');
+const PaymentResultPage = lazyPage(() => import('./pages/PaymentResultPage'), 'PaymentResultPage');
 import { RequireLogin } from './components/auth/RequireLogin';
 
 // Phase 3 Authentication Pages
@@ -309,6 +310,7 @@ function AppShell() {
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/cookies" element={<CookiePolicyPage />} />
           <Route path="/checkout" element={<RequireLogin><CheckoutPage /></RequireLogin>} />
+          <Route path="/payment/result" element={<RequireLogin><PaymentResultPage /></RequireLogin>} />
 
           {/* ================= PHASE 3 CUSTOMER AUTH ROUTES ================= */}
           <Route path="/login" element={<LoginPage />} />

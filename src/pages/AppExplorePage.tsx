@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { usePinTop } from '../services/featured';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, MapPin, Navigation, Loader2, X, Star, Clock, Bike, Heart } from 'lucide-react';
 import { FoodioAPI } from '../services/api';
@@ -165,12 +166,16 @@ export const AppExplorePage: React.FC = () => {
     setSearchParams({});
   };
 
+  const pinTop = usePinTop();
   const visible = useMemo(() => {
-    if (!userCoords) return restaurants.map(r => ({ restaurant: r, distanceKm: undefined as number | undefined, approx: false }));
+    if (!userCoords) {
+      const all = restaurants.map(r => ({ restaurant: r, distanceKm: undefined as number | undefined, approx: false }));
+      return filters.sortBy === 'recommended' ? pinTop(all, x => x.restaurant) : all;
+    }
     const list = withDistances(restaurants, userCoords).filter(x => x.distanceKm <= radiusKm);
-    if (filters.sortBy === 'recommended') list.sort((a, b) => a.distanceKm - b.distanceKm);
-    return list;
-  }, [restaurants, userCoords, radiusKm, filters.sortBy]);
+    if (filters.sortBy !== 'recommended') return list;
+    return pinTop(list.sort((a, b) => a.distanceKm - b.distanceKm), x => x.restaurant);
+  }, [restaurants, userCoords, radiusKm, filters.sortBy, pinTop]);
 
   const activeFilterCount = useMemo(() => {
     let n = filters.cuisines.length + filters.priceRange.length;

@@ -29,3 +29,15 @@
 - [ ] Deliver it -> customer can rate the restaurant and the rider -> restaurant rating appears ("New" before).
 - [ ] Admin -> Rider Cash shows the cash the rider holds -> Record handover -> rider's card drops.
 - [ ] Settlements / Payments / Platform Revenue show only completed orders; a cancelled one shows "Cancelled".
+
+
+## 7. Mobile-number login (SMS code): extra steps
+- [ ] SMS gateway = **Preveia Air**. Make an API key (tick only SMS) in the Preveia Air dashboard (starts with `pva_`). Admin -> Integrations -> SMS: provider Preveia Air, paste the key, tick **Active**, Save. No sender ID needed.
+- [ ] VPS: `node -v` must be 18 or higher.
+- [ ] VPS nginx: add the `location /api/otp/ { ... }` block and the `foodio_otp` limit zone from `deploy/nginx-foodio.conf` to your live config (`/etc/nginx/sites-enabled/...`), then `nginx -t && systemctl reload nginx`.
+- [ ] `pm2 start ecosystem.config.cjs --only foodio-otp && pm2 save`, then check `curl http://127.0.0.1:3100/api/otp/health` prints `{"ok":true}`.
+- [ ] Send yourself a real SMS: `node otp-api.js --test 01XXXXXXXXX` (inside push-worker).
+- [ ] Publish the new `firestore.rules` (phones locked, orders need a verified number).
+- [ ] Rebuild the **customer** APK too (new login screen).
+- [ ] Test: new number -> code -> name -> logged in -> place an order. Log out, log in again with the same number -> the same account.
+- [ ] Test Google: log in with Google -> add food -> Place Order -> the verify window opens -> code -> the order is placed. Try the number of another account: it must say the number is taken.

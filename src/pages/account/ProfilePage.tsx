@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { PhoneVerifyModal } from '../../components/auth/PhoneVerifyModal';
 import { Avatar, hasRealAvatar } from '../../components/common/Avatar';
 import { fileToAvatarDataUrl } from '../../utils/avatarImage';
 import { AccountLayout } from '../../components/account/AccountLayout';
@@ -12,8 +13,10 @@ export const ProfilePage: React.FC = () => {
 
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  useEffect(() => setPhone(user?.phone || ''), [user?.phone]);
   const [email, setEmail] = useState(user?.email || '');
-  const [dateOfBirth, setDateOfBirth] = useState(user?.dateOfBirth || '1998-05-15');
+  const [dateOfBirth, setDateOfBirth] = useState(user?.dateOfBirth || '');
   const [gender, setGender] = useState(user?.gender || 'male');
 
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -151,23 +154,33 @@ export const ProfilePage: React.FC = () => {
                 <Phone className="w-4 h-4 text-neutral-400 absolute left-3 top-3" />
                 <input
                   type="tel"
-                  required
+                  readOnly
                   value={phone}
-                  onChange={e => setPhone(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2.5 text-sm border border-neutral-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF3B14]"
+                  placeholder="Not added yet"
+                  className="w-full pl-9 pr-3 py-2.5 text-sm border border-neutral-200 rounded-xl bg-neutral-50 text-neutral-600 cursor-not-allowed"
                 />
               </div>
+              {user?.phoneVerified ? (
+                <p className="text-[11px] text-emerald-600 font-semibold mt-1">✓ Verified by SMS. This is your login number, so it can not be changed here.</p>
+              ) : (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] text-orange-700 font-semibold">Not verified yet: you need it to place orders.</span>
+                  <button type="button" onClick={() => setVerifyOpen(true)} className="text-[11px] font-bold text-[#FF3B14] hover:underline cursor-pointer">
+                    Verify now
+                  </button>
+                </div>
+              )}
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
-                Email Address
+                Email Address (optional)
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-neutral-400 absolute left-3 top-3" />
                 <input
                   type="email"
-                  required
+                  placeholder="Optional"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   className="w-full pl-9 pr-3 py-2.5 text-sm border border-neutral-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF3B14]"
@@ -307,6 +320,7 @@ export const ProfilePage: React.FC = () => {
           </div>
         </form>
       </Modal>
+      <PhoneVerifyModal open={verifyOpen} onClose={() => setVerifyOpen(false)} onVerified={() => setVerifyOpen(false)} initialPhone={phone} />
     </AccountLayout>
   );
 };

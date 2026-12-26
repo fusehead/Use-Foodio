@@ -59,12 +59,15 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
-/** Rider rate card: ৳40–৳70 by distance. */
+/**
+ * Rider pay: a FIXED amount per delivery, decided by the distance (restaurant -> customer) when the order is dispatched.
+ * Up to 6 km = ৳30, more than 6 km = ৳40. It has nothing to do with what the customer paid for delivery, and the rider
+ * never sees the customer's delivery charge.
+ */
+export const RIDER_PAY_UP_TO_6_KM = 30;
+export const RIDER_PAY_OVER_6_KM = 40;
 export function riderPayForDistance(km: number): number {
-  if (km <= 2) return 40;
-  if (km <= 4) return 50;
-  if (km <= 6) return 60;
-  return 70;
+  return km > 6 ? RIDER_PAY_OVER_6_KM : RIDER_PAY_UP_TO_6_KM;
 }
 
 // ---------------------------------------------------------------------------
@@ -327,7 +330,8 @@ export function docToRestaurantOrder(d: any): RestaurantOrder {
     restaurantId: d.restaurantId,
     customer: {
       name: d.customerName || addr.customerName || 'Customer',
-      phone: d.phone || addr.phone || '',
+      // The restaurant never gets the customer's phone number (they talk through the in-app chat).
+      phone: '',
       area: d.area || addr.area || 'Dhaka',
       address: d.address || addr.address || '',
       instructions: d.instructions || addr.instructions || '',

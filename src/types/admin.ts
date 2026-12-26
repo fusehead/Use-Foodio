@@ -109,6 +109,13 @@ export interface AdminOrder {
   autoCancelled?: boolean;
   /** online-paid order that was cancelled: the money still has to be returned by hand */
   refundDue?: boolean;
+  /** filled when the admin records a refund (money returned to the customer) */
+  refundAmount?: number;
+  refundMethod?: string;
+  refundReason?: string;
+  refundReference?: string;
+  refundedAt?: number;
+  refundedBy?: string;
   cancelledAtMs?: number;
   timeline: {
     placed: string;

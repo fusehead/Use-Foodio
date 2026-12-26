@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Crosshair, Maximize2 } from 'lucide-react';
+import { addBaseLayer } from './tiles';
+import { pinIcon } from './pins';
 
 export interface MapMarker {
   lat: number;
@@ -21,35 +23,12 @@ interface LeafletMapProps {
   /** Keep the map centred on the rider as they move (rider can switch it off by dragging the map) */
   defaultFollow?: boolean;
   className?: string;
-}
-
-const COLORS: Record<MapMarker['kind'], string> = {
-  restaurant: '#FF3B14',
-  customer: '#111111',
-  rider: '#0EA5E9',
-};
-
-const EMOJI: Record<MapMarker['kind'], string> = {
-  restaurant: '🍔',
-  customer: '📍',
-  rider: '🛵',
-};
-
-function pinIcon(kind: MapMarker['kind']): L.DivIcon {
-  const pulse =
-    kind === 'rider'
-      ? `<span style="position:absolute;inset:-8px;border-radius:9999px;background:${COLORS.rider};opacity:.25;animation:foodioPulse 1.8s ease-out infinite"></span>
-         <span class="hd" style="position:absolute;left:50%;top:-9px;margin-left:-6px;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:10px solid ${COLORS.rider};transform-origin:6px 26px;opacity:0"></span>`
-      : '';
-  return L.divIcon({
-    className: '',
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
-    html: `<div style="position:relative;width:34px;height:34px">${pulse}
-      <div style="position:relative;width:34px;height:34px;border-radius:9999px;background:${COLORS[kind]};
-      border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);display:flex;align-items:center;
-      justify-content:center;font-size:16px;line-height:1">${EMOJI[kind]}</div></div>`,
-  });
+  /** Height in px of the part of the map that a bottom sheet covers: pins are kept inside the visible part above it. */
+  bottomInset?: number;
+  /** 'top' puts the follow / fit buttons at the top right (when a sheet covers the bottom). */
+  controlsPosition?: 'bottom' | 'top';
+  /** The +/- buttons. Off on phones (pinch to zoom). */
+  zoomControl?: boolean;
 }
 
 const bearing = (a: L.LatLng, b: L.LatLng) => {
@@ -64,7 +43,7 @@ function ensurePulseCss() {
   if (pulseCssAdded || typeof document === 'undefined') return;
   pulseCssAdded = true;
   const st = document.createElement('style');
-  st.textContent = '@keyframes foodioPulse{0%{transform:scale(.6);opacity:.45}100%{transform:scale(1.6);opacity:0}}';
+  st.textContent = '@keyframes foodioPulse{0%{transform:scale(.6);opacity:.45}100%{transform:scale(1.6);opacity:0}}@keyframes foodioDash{to{stroke-dashoffset:-16}}.foodio-route-dash{animation:foodioDash 1.2s linear infinite}';
   document.head.appendChild(st);
 }
 
@@ -76,11 +55,15 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   routeStyle = 'dashed',
   defaultFollow = false,
   className,
+  bottomInset = 0,
+  controlsPosition = 'bottom',
+  zoomControl = true,
 }) => {
   const elRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const markerRefs = useRef<Map<string, L.Marker>>(new Map());
+  const labelRefs = useRef<Map<string, string>>(new Map());
   const anims = useRef<Map<L.Marker, number>>(new Map());
   const lastFit = useRef('');
   const [follow, setFollow] = useState(defaultFollow);
@@ -93,11 +76,8 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   useEffect(() => {
     if (!elRef.current || mapRef.current) return;
     ensurePulseCss();
-    const map = L.map(elRef.current, { zoomControl: true, attributionControl: true }).setView([23.9193, 90.7176], 14);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors',
-    }).addTo(map);
+    const map = L.map(elRef.current, { zoomControl, attributionControl: true }).setView([23.9193, 90.7176], 14);
+    addBaseLayer(map);
     routeLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     // dragging the map yourself switches "follow" off
@@ -111,6 +91,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       animMap.forEach(id => cancelAnimationFrame(id));
       animMap.clear();
       markersMap.clear();
+      labelRefs.current.clear();
       map.remove();
       mapRef.current = null;
       routeLayerRef.current = null;
@@ -152,7 +133,11 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
     const pts: L.LatLngTuple[] = markers.map(m => [m.lat, m.lng]);
     route?.forEach(r => pts.push([r.lat, r.lng]));
     if (pts.length === 1) map.setView(pts[0], 15);
-    else if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 16 });
+    else if (pts.length > 1) {
+      const b = L.latLngBounds(pts);
+      if (bottomInset > 0) map.fitBounds(b, { paddingTopLeft: [70, 70], paddingBottomRight: [70, 30 + bottomInset], maxZoom: 16 });
+      else map.fitBounds(b, { padding: [40, 40], maxZoom: 16 });
+    }
   };
 
   // Re-fit the view only when the fixed pins change (not on every rider GPS tick), so people can pan/zoom freely.
@@ -172,13 +157,23 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       const pos = L.latLng(m.lat, m.lng);
       let mk = markerRefs.current.get(id);
       if (!mk) {
-        mk = L.marker(pos, { icon: pinIcon(m.kind), zIndexOffset: m.kind === 'rider' ? 1000 : 0 })
-          .bindTooltip(m.label, { direction: 'top', offset: [0, -14] })
-          .addTo(map);
+        mk = L.marker(pos, { icon: pinIcon(m.kind, m.label), zIndexOffset: m.kind === 'rider' ? 1000 : 0 }).addTo(map);
         markerRefs.current.set(id, mk);
+        labelRefs.current.set(id, m.label);
         if (m.kind === 'rider' && followRef.current) map.setView(pos, 16);
       } else {
-        mk.setTooltipContent(m.label);
+        if (labelRefs.current.get(id) !== m.label) {
+          labelRefs.current.set(id, m.label);
+          const oldHd = mk.getElement()?.querySelector('.hd') as HTMLElement | null;
+          const keep = oldHd ? { opacity: oldHd.style.opacity, transform: oldHd.style.transform } : null;
+          mk.setIcon(pinIcon(m.kind, m.label));
+          const newHd = mk.getElement()?.querySelector('.hd') as HTMLElement | null;
+          if (keep && newHd) {
+            newHd.style.transition = 'none';
+            newHd.style.opacity = keep.opacity;
+            newHd.style.transform = keep.transform;
+          }
+        }
         if (m.kind === 'rider') glide(mk, pos);
         else mk.setLatLng(pos);
       }
@@ -188,6 +183,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       if (!seen.has(id)) {
         mk.remove();
         markerRefs.current.delete(id);
+        labelRefs.current.delete(id);
       }
     });
 
@@ -210,7 +206,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       L.polyline(line, { color: '#ffffff', weight: 9, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }).addTo(layer);
       L.polyline(line, { color: '#FF3B14', weight: 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(layer);
     } else {
-      L.polyline(line, { color: '#FF3B14', weight: 4, opacity: 0.8, dashArray: '8 8' }).addTo(layer);
+      L.polyline(line, { color: '#FF3B14', weight: 4, opacity: 0.85, dashArray: '8 8', className: 'foodio-route-dash' }).addTo(layer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey]);
@@ -225,7 +221,10 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   return (
     <div className="relative w-full h-full" style={{ minHeight: 240 }}>
       <div ref={elRef} className={className || 'w-full h-full'} style={{ minHeight: 240, zIndex: 0 }} />
-      <div className="absolute right-3 bottom-8 z-[500] flex flex-col gap-2">
+      <div
+        className={`absolute right-3 z-[500] flex flex-col gap-2 ${controlsPosition === 'top' ? '' : 'bottom-8'}`}
+        style={controlsPosition === 'top' ? { top: 'calc(var(--sat, env(safe-area-inset-top, 0px)) + 64px)' } : undefined}
+      >
         {hasRider && (
           <button
             type="button"

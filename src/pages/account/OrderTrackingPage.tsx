@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { EmptyState } from '../../components/common/EmptyState';
 import { LeafletMap } from '../../components/maps/LeafletMap';
 import { useRoadRoute } from '../../services/routing';
+import { useOrderPhone } from '../../services/orderContact';
 import { RateRiderCard } from '../../components/account/RateRiderCard';
 import { RateRestaurantCard } from '../../components/account/RateRestaurantCard';
 import { OrderChatPanel } from '../../components/chat/OrderChatPanel';
@@ -28,6 +29,8 @@ import {
   Bike,
   Wallet,
   XCircle,
+  ArrowLeft,
+  ChevronUp,
 } from 'lucide-react';
 import { docToCustomerOrder, subscribeOrderDoc } from '../../services/orderSync';
 import {
@@ -313,6 +316,21 @@ const RiderCard: React.FC<{ order: Order; stage: number; unread: number; onChat:
   );
 };
 
+/** true on a desktop-size window (lg and up). Updates when the window is resized or rotated. */
+function useIsDesktop(): boolean {
+  const q = '(min-width: 1024px)';
+  const [v, setV] = useState(() => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q).matches : true));
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const m = window.matchMedia(q);
+    const on = () => setV(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return v;
+}
+
 /* ------------------------------------------------------------------ page */
 
 export const OrderTrackingPage: React.FC = () => {
@@ -331,6 +349,10 @@ export const OrderTrackingPage: React.FC = () => {
   }, [localOrder, id, user?.id]);
 
   const order = localOrder || remote || undefined;
+  // the customer's own number is kept in a private document on new orders
+  const ownPhone = useOrderPhone(order?.id, order?.deliveryAddress?.phone);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const isDesktop = useIsDesktop();
 
   // Chat with the rider: opens once a rider is assigned, closes when the order ends
   const [chatOpen, setChatOpen] = useState(false);
@@ -357,6 +379,16 @@ export const OrderTrackingPage: React.FC = () => {
   const trackingLive = !!order && order.status !== 'cancelled' && stage < 5;
   const routeFrom = order && stage >= 3 && order.riderLocation ? order.riderLocation : points?.rest;
   const road = useRoadRoute(routeFrom, points?.cust, trackingLive && !!points);
+  // On a phone, live tracking is a full-screen map with a bottom sheet
+  const phoneLive = trackingLive && !isDesktop;
+  useEffect(() => {
+    if (!phoneLive) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [phoneLive]);
 
   // ETA is recalculated only when something real changes (step, rider moved ~100 m), so the clock time stays stable.
   const loc = order?.riderLocation;
@@ -421,9 +453,211 @@ export const OrderTrackingPage: React.FC = () => {
   const itemCount = order.items.reduce((s, i) => s + i.quantity, 0);
   const addr = order.deliveryAddress;
 
+  const deliveryCard = (
+            <div className={`${card} p-5 space-y-4`}>
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">Delivery details</div>
+              <div className="flex gap-3">
+                <div className="w-9 h-9 rounded-xl bg-neutral-900 text-white flex items-center justify-center shrink-0">
+                  <MapPin className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 text-sm">
+                  <div className="font-bold text-neutral-900">{addr.customerName}</div>
+                  <div className="text-neutral-600 text-xs mt-0.5 break-words">
+                    {addr.address}
+                    {addr.area ? `, ${addr.area}` : ''}
+                  </div>
+                  {ownPhone && <div className="text-neutral-500 text-xs mt-0.5">{ownPhone}</div>}
+                  {addr.instructions && (
+                    <div className="mt-2 text-[11px] text-neutral-600 bg-neutral-50 border border-neutral-100 rounded-lg px-2.5 py-1.5">
+                      “{addr.instructions}”
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {order.paymentMethod === 'cod' ? (
+                <div className="flex items-center gap-3 bg-amber-50 border border-amber-200/80 rounded-2xl px-3.5 py-3">
+                  <Wallet className="w-4 h-4 text-amber-600 shrink-0" />
+                  <div className="text-xs text-amber-900">
+                    {delivered ? 'Paid in cash on delivery' : <>Pay <strong>৳{order.total}</strong> in cash to the rider</>}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200/80 rounded-2xl px-3.5 py-3">
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="text-xs text-emerald-900 font-semibold">Paid online — nothing to pay at the door</div>
+                </div>
+              )}
+            </div>
+  );
+
+  const receiptCard = (
+            <div className={`${card} p-5 space-y-3`}>
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">
+                <ReceiptText className="w-3.5 h-3.5" />
+                <span>Order summary</span>
+              </div>
+              <ul className="divide-y divide-neutral-100">
+                {order.items.map((ci, idx) => (
+                  <li key={`${ci.item.id}-${idx}`} className="flex items-center gap-3 py-2.5">
+                    {ci.item.image ? (
+                      <img src={ci.item.image} alt="" className="w-11 h-11 rounded-xl object-cover bg-neutral-100 shrink-0" loading="lazy" />
+                    ) : (
+                      <div className="w-11 h-11 rounded-xl bg-neutral-100 shrink-0" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-neutral-900 truncate">{ci.item.name}</div>
+                      <div className="text-[11px] text-neutral-500">
+                        {ci.item.variantLabel ? `${ci.item.variantLabel} · ` : ''}Qty {ci.quantity}
+                      </div>
+                    </div>
+                    <div className="text-sm font-bold text-neutral-900 tabular-nums">৳{ci.item.price * ci.quantity}</div>
+                  </li>
+                ))}
+              </ul>
+              <div className="pt-2 border-t border-neutral-100 space-y-1.5 text-xs text-neutral-600">
+                <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">৳{order.subtotal}</span></div>
+                <div className="flex justify-between"><span>Delivery fee</span><span className="tabular-nums">{order.deliveryFee > 0 ? `৳${order.deliveryFee}` : 'Free'}</span></div>
+                {order.discount > 0 && (
+                  <div className="flex justify-between text-emerald-600 font-semibold"><span>Discount</span><span className="tabular-nums">−৳{order.discount}</span></div>
+                )}
+                <div className="flex justify-between pt-2 border-t border-neutral-100 text-sm font-extrabold text-neutral-900">
+                  <span>Total</span>
+                  <span className="text-[#FF3B14] tabular-nums">৳{order.total}</span>
+                </div>
+              </div>
+            </div>
+  );
+
+  const minsLeft = arrivalMs ? Math.max(1, Math.round((arrivalMs - now) / 60000)) : null;
+  const stepCopy = stageCopy(stage, !!order.rider);
+  const mapMarkers = [
+    { ...points.rest, label: order.restaurantName, kind: 'restaurant' as const },
+    ...(order.riderLocation
+      ? [{ ...order.riderLocation, label: stage >= 3 && minsLeft != null ? `${minsLeft} min` : 'Rider', kind: 'rider' as const }]
+      : []),
+    { ...points.cust, label: 'Your address', kind: 'customer' as const },
+  ];
+
+  const phoneTracker = (
+    <div className="fixed inset-0 z-[60] bg-neutral-100">
+      <div className="absolute inset-0" style={{ zIndex: 0 }}>
+        <LeafletMap
+          markers={mapMarkers}
+          route={road?.points ?? routePts}
+          routeStyle={road ? 'road' : 'dashed'}
+          bottomInset={Math.round((typeof window !== 'undefined' ? window.innerHeight : 800) * 0.47)}
+          controlsPosition="top"
+          zoomControl={false}
+        />
+      </div>
+
+      <div
+        className="absolute z-10 left-3 right-3 flex items-start justify-between gap-2 pointer-events-none"
+        style={{ top: 'calc(var(--sat, env(safe-area-inset-top, 0px)) + 12px)' }}
+      >
+        <button
+          type="button"
+          onClick={() => navigate('/account/orders')}
+          aria-label="Back to my orders"
+          className="pointer-events-auto w-10 h-10 rounded-full bg-white shadow-lg border border-neutral-200 flex items-center justify-center"
+        >
+          <ArrowLeft className="w-5 h-5 text-neutral-900" />
+        </button>
+        <span
+          className={`inline-flex items-center gap-1.5 text-[11px] font-bold rounded-full px-3 py-2 bg-white shadow-lg border border-neutral-200 ${
+            mapChip.live ? 'text-emerald-700' : 'text-neutral-600'
+          }`}
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${mapChip.live ? 'bg-emerald-500 animate-pulse' : 'bg-neutral-400'}`} />
+          {mapChip.text}
+        </span>
+      </div>
+
+      <div
+        className="absolute z-10 left-0 right-0 bottom-0 bg-white rounded-t-3xl shadow-[0_-10px_30px_rgba(0,0,0,.18)] flex flex-col transition-[max-height] duration-300"
+        style={{ maxHeight: sheetOpen ? '80%' : '47%' }}
+      >
+        <button
+          type="button"
+          onClick={() => setSheetOpen(v => !v)}
+          aria-label={sheetOpen ? 'Show less' : 'Show more'}
+          aria-expanded={sheetOpen}
+          className="pt-2.5 pb-2 flex justify-center shrink-0"
+        >
+          <span className="w-10 h-1.5 rounded-full bg-neutral-300" />
+        </button>
+
+        <div
+          className="px-4 overflow-y-auto overscroll-contain space-y-4"
+          style={{ paddingBottom: 'calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 16px)' }}
+        >
+          {arrivedAtDoor && (
+            <div className="rounded-2xl bg-emerald-500 text-white px-4 py-3 flex items-center gap-3 animate-pulse">
+              <span className="text-2xl">🛵</span>
+              <div>
+                <div className="font-extrabold text-sm">Your rider has arrived!</div>
+                <div className="text-[11px] text-emerald-50">Please come out to collect your order.</div>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">Estimated arrival</div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-4xl font-black text-neutral-900 tabular-nums leading-none">{minsLeft ?? '--'}</span>
+                <span className="text-sm font-bold text-neutral-500">min</span>
+              </div>
+              {arrivalMs && <div className="text-[11px] font-semibold text-neutral-500 mt-1">Arrives by {formatClock(arrivalMs)}</div>}
+            </div>
+            <div className="text-right min-w-0">
+              <div className="text-sm font-extrabold text-neutral-900 leading-tight">{stepCopy.title}</div>
+              <div className="text-[11px] text-neutral-500 mt-0.5 line-clamp-2">{stepCopy.subtitle}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={5} aria-valuenow={stage}>
+            {TRACK_STEPS.map((st, i) => (
+              <div key={st.key} className="flex-1 h-1.5 rounded-full bg-neutral-200 overflow-hidden">
+                <div
+                  className={`h-full rounded-full bg-[#FF3B14] transition-all duration-700 ${i === stage ? 'animate-pulse' : ''}`}
+                  style={{ width: i < stage ? '100%' : i === stage ? '55%' : '0%' }}
+                />
+              </div>
+            ))}
+          </div>
+
+          {!order.rider && <RestaurantChatCard order={order} unread={restChat.unread} onChat={() => setRestChatOpen(true)} />}
+          <RiderCard order={order} stage={stage} unread={chat.unread} onChat={() => setChatOpen(true)} />
+
+          {!sheetOpen && (
+            <button
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-neutral-100 text-xs font-extrabold text-neutral-800"
+            >
+              <ChevronUp className="w-4 h-4" /> Order details · ৳{order.total}
+            </button>
+          )}
+
+          {sheetOpen && (
+            <>
+              {order.rider && <RestaurantChatCard order={order} unread={restChat.unread} onChat={() => setRestChatOpen(true)} />}
+              <Timeline order={order} stage={stage} />
+              {deliveryCard}
+              {receiptCard}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <AccountLayout>
-      <div className="space-y-5">
+      {phoneLive && phoneTracker}
+      <div className={phoneLive ? 'hidden' : 'space-y-5'}>
         {/* Header */}
         <div>
           <div className={`items-center gap-1.5 text-xs text-neutral-400 font-medium mb-1 ${IS_APP ? 'hidden' : 'flex'}`}>
@@ -463,7 +697,7 @@ export const OrderTrackingPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left: map + timeline */}
           <div className="lg:col-span-7 space-y-5">
-            {showMap && (
+            {showMap && !phoneLive && (
               <div className="rounded-3xl overflow-hidden border border-neutral-200/90 shadow-xs bg-white">
                 <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100">
                   <div className="flex items-center gap-2 text-sm font-bold text-neutral-900">
@@ -480,17 +714,7 @@ export const OrderTrackingPage: React.FC = () => {
                   </span>
                 </div>
                 <div className={`relative bg-neutral-100 ${IS_APP ? 'h-[44vh] min-h-[280px]' : 'h-[300px] sm:h-[380px]'}`}>
-                  <LeafletMap
-                    markers={[
-                      { ...points.rest, label: order.restaurantName, kind: 'restaurant' },
-                      ...(order.riderLocation
-                        ? [{ ...order.riderLocation, label: `Rider: ${order.rider?.name || 'On the way'}`, kind: 'rider' as const }]
-                        : []),
-                      { ...points.cust, label: `Your address (${addr.area})`, kind: 'customer' },
-                    ]}
-                    route={road?.points ?? routePts}
-                    routeStyle={road ? 'road' : 'dashed'}
-                  />
+                  <LeafletMap markers={mapMarkers} route={road?.points ?? routePts} routeStyle={road ? 'road' : 'dashed'} />
                 </div>
                 <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 border-t border-neutral-100">
                   <div className="flex items-center gap-3">
@@ -543,79 +767,9 @@ export const OrderTrackingPage: React.FC = () => {
               </div>
             )}
 
-            {/* Delivery details */}
-            <div className={`${card} p-5 space-y-4`}>
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">Delivery details</div>
-              <div className="flex gap-3">
-                <div className="w-9 h-9 rounded-xl bg-neutral-900 text-white flex items-center justify-center shrink-0">
-                  <MapPin className="w-4 h-4" />
-                </div>
-                <div className="min-w-0 text-sm">
-                  <div className="font-bold text-neutral-900">{addr.customerName}</div>
-                  <div className="text-neutral-600 text-xs mt-0.5 break-words">
-                    {addr.address}
-                    {addr.area ? `, ${addr.area}` : ''}
-                  </div>
-                  {addr.phone && <div className="text-neutral-500 text-xs mt-0.5">{addr.phone}</div>}
-                  {addr.instructions && (
-                    <div className="mt-2 text-[11px] text-neutral-600 bg-neutral-50 border border-neutral-100 rounded-lg px-2.5 py-1.5">
-                      “{addr.instructions}”
-                    </div>
-                  )}
-                </div>
-              </div>
+            {deliveryCard}
 
-              {order.paymentMethod === 'cod' ? (
-                <div className="flex items-center gap-3 bg-amber-50 border border-amber-200/80 rounded-2xl px-3.5 py-3">
-                  <Wallet className="w-4 h-4 text-amber-600 shrink-0" />
-                  <div className="text-xs text-amber-900">
-                    {delivered ? 'Paid in cash on delivery' : <>Pay <strong>৳{order.total}</strong> in cash to the rider</>}
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200/80 rounded-2xl px-3.5 py-3">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <div className="text-xs text-emerald-900 font-semibold">Paid online — nothing to pay at the door</div>
-                </div>
-              )}
-            </div>
-
-            {/* Receipt */}
-            <div className={`${card} p-5 space-y-3`}>
-              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">
-                <ReceiptText className="w-3.5 h-3.5" />
-                <span>Order summary</span>
-              </div>
-              <ul className="divide-y divide-neutral-100">
-                {order.items.map((ci, idx) => (
-                  <li key={`${ci.item.id}-${idx}`} className="flex items-center gap-3 py-2.5">
-                    {ci.item.image ? (
-                      <img src={ci.item.image} alt="" className="w-11 h-11 rounded-xl object-cover bg-neutral-100 shrink-0" loading="lazy" />
-                    ) : (
-                      <div className="w-11 h-11 rounded-xl bg-neutral-100 shrink-0" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-neutral-900 truncate">{ci.item.name}</div>
-                      <div className="text-[11px] text-neutral-500">
-                        {ci.item.variantLabel ? `${ci.item.variantLabel} · ` : ''}Qty {ci.quantity}
-                      </div>
-                    </div>
-                    <div className="text-sm font-bold text-neutral-900 tabular-nums">৳{ci.item.price * ci.quantity}</div>
-                  </li>
-                ))}
-              </ul>
-              <div className="pt-2 border-t border-neutral-100 space-y-1.5 text-xs text-neutral-600">
-                <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">৳{order.subtotal}</span></div>
-                <div className="flex justify-between"><span>Delivery fee</span><span className="tabular-nums">{order.deliveryFee > 0 ? `৳${order.deliveryFee}` : 'Free'}</span></div>
-                {order.discount > 0 && (
-                  <div className="flex justify-between text-emerald-600 font-semibold"><span>Discount</span><span className="tabular-nums">−৳{order.discount}</span></div>
-                )}
-                <div className="flex justify-between pt-2 border-t border-neutral-100 text-sm font-extrabold text-neutral-900">
-                  <span>Total</span>
-                  <span className="text-[#FF3B14] tabular-nums">৳{order.total}</span>
-                </div>
-              </div>
-            </div>
+            {receiptCard}
           </div>
         </div>
       </div>

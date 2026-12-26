@@ -329,7 +329,7 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
         restaurantId: newOrder.restaurantId,
         customer: {
           name: newOrder.deliveryAddress?.customerName || 'Customer',
-          phone: newOrder.deliveryAddress?.phone || '',
+          phone: '', // restaurants never see the customer's number
           area: newOrder.deliveryAddress?.area || 'Dhaka',
           address: newOrder.deliveryAddress?.address || '',
           instructions: newOrder.deliveryAddress?.instructions,

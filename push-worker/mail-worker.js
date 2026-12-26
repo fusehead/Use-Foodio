@@ -21,6 +21,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { randomInt } from 'node:crypto';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import nodemailer from 'nodemailer';
+import { sendSms, restaurantSms } from './sms.js';
 
 const keyPath = process.env.SERVICE_ACCOUNT || new URL('./serviceAccountKey.json', import.meta.url);
 initializeApp({ credential: cert(JSON.parse(readFileSync(keyPath, 'utf8'))) });
@@ -76,7 +77,7 @@ function riderWelcome(m) {
 }
 
 function restaurantWelcome(m) {
-  const subject = 'Welcome to Foodio - your restaurant partner login';
+  const subject = `Welcome onboard, ${m.restaurantName}! Your Foodio login`;
   const text = [
     `Hello ${m.name},`,
     '',
@@ -115,18 +116,40 @@ async function handle(ref, m) {
     return true;
   });
   if (!claimed) return;
-  try {
-    if (m.type !== 'rider-welcome' && m.type !== 'restaurant-welcome') throw new Error('Unknown mail type');
-    const { subject, text, html } = m.type === 'restaurant-welcome' ? restaurantWelcome(m) : riderWelcome(m);
-    await transport.sendMail({ from: process.env.MAIL_FROM, to: m.to, subject, text, html });
-    // Sent: erase the password from the database.
-    await ref.update({ status: 'sent', sentAt: Date.now(), password: FieldValue.delete() });
-    console.log('Sent welcome e-mail to', m.to);
-  } catch (e) {
-    console.error('Mail failed for', m.to, e.message);
-    // Failed: keep status "failed" and erase the password anyway; the admin was shown it once and can reset it.
-    await ref.update({ status: 'failed', error: String(e.message).slice(0, 300), password: FieldValue.delete() }).catch(() => {});
+  // E-mail and SMS are sent separately, so one failing does not stop the other.
+  const result = {};
+  const errors = [];
+  const attempt = async (key, send) => {
+    try {
+      await send();
+      result[key] = 'sent';
+      console.log(`Sent welcome ${key} for`, ref.id);
+    } catch (e) {
+      result[key] = 'failed';
+      errors.push(`${key}: ${e.message}`);
+      console.error(`Welcome ${key} failed for`, ref.id, e.message);
+    }
+  };
+  if (m.type !== 'rider-welcome' && m.type !== 'restaurant-welcome') errors.push('Unknown mail type');
+  else {
+    if (m.to) {
+      await attempt('email', () => {
+        const { subject, text, html } = m.type === 'restaurant-welcome' ? restaurantWelcome(m) : riderWelcome(m);
+        return transport.sendMail({ from: process.env.MAIL_FROM, to: m.to, subject, text, html });
+      });
+    }
+    if (m.type === 'restaurant-welcome' && m.sendSms) await attempt('sms', () => sendSms(db, m.phone, restaurantSms(m, PARTNER_PORTAL)));
   }
+  // Either way the password is erased from the database; the admin was shown it once and can reset it.
+  await ref
+    .update({
+      status: errors.length ? 'failed' : 'sent',
+      ...result,
+      ...(errors.length ? { error: errors.join(' | ').slice(0, 300) } : {}),
+      sentAt: Date.now(),
+      password: FieldValue.delete(),
+    })
+    .catch(e => console.error('Could not update mailQueue:', e.message));
 }
 
 

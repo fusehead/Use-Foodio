@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { usePinTop } from '../services/featured';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, MapPin, ChevronRight, Star, Clock, Bike, User, Store, ShoppingBag, Navigation, Bell } from 'lucide-react';
 import { LocationSelector } from '../components/restaurants/LocationSelector';
@@ -129,9 +130,10 @@ export const AppHomePage: React.FC = () => {
     if (!saved) setSelectedLocation(areasWithRestaurants[0][0]);
   }, [restaurants, inArea, areasWithRestaurants, userCoords, setSelectedLocation]);
 
+  const pinTop = usePinTop();
   const popular = useMemo(
-    () => [...inArea].sort((a, b) => Number(b.isOpen) - Number(a.isOpen) || (b.rating || 0) - (a.rating || 0)).slice(0, 8),
-    [inArea]
+    () => pinTop([...inArea].sort((a, b) => Number(b.isOpen) - Number(a.isOpen) || (b.rating || 0) - (a.rating || 0)), r => r).slice(0, 8),
+    [inArea, pinTop]
   );
   const firstName = (user?.name || '').split(' ')[0];
 
@@ -308,7 +310,7 @@ export const AppHomePage: React.FC = () => {
           </div>
         ) : (
           <div className="mt-3 space-y-3">
-            {inArea.map(r => <RowCard key={r.id} r={r} />)}
+            {pinTop(inArea, r => r).map(r => <RowCard key={r.id} r={r} />)}
           </div>
         )}
       </section>

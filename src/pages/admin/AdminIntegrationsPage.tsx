@@ -110,7 +110,7 @@ export const AdminIntegrationsPage: React.FC = () => {
       alert('Please enter a valid Bangladesh phone number.');
       return;
     }
-    setSmsTestSuccess('The SMS gateway settings are saved in the cloud. Real SMS sending is not connected yet: it needs an SMS worker on the VPS that reads these settings (like the push / mail workers). Until then no SMS is sent from here.');
+    setSmsTestSuccess('Saved in the cloud. This SMS gateway sends the login codes for mobile-number login (switch it ACTIVE). To send a real test SMS, run on the VPS (inside push-worker):  node otp-api.js --test 01XXXXXXXXX');
   };
 
   const handleSavePayment = (e: React.FormEvent) => {
@@ -130,7 +130,7 @@ export const AdminIntegrationsPage: React.FC = () => {
 # 1. BARIKOI MAPS (https://barikoi.com)
 VITE_BARIKOI_API_KEY=${bariKoiKey || 'bko_your_barikoi_key_here'}
 
-# 2. SMS OTP GATEWAY (Greenweb / SSL Wireless / BulkSMSBD)
+# 2. SMS OTP GATEWAY (Preveia Air)
 VITE_SMS_PROVIDER=${smsConfig.provider}
 VITE_SMS_API_KEY=${smsConfig.apiKey || 'your_sms_gateway_token_here'}
 VITE_SMS_SENDER_ID=${smsConfig.senderId || 'FOODIO'}
@@ -327,11 +327,7 @@ VITE_CLOUDINARY_UPLOAD_PRESET=${uploadPreset || 'foodio_dishes'}
                   onChange={e => setSmsConfig({ ...smsConfig, provider: e.target.value as any })}
                   className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white focus:outline-none focus:border-[#FF3B14]"
                 >
-                  <option value="greenweb">Greenweb Bangladesh (api.smsnet24.com)</option>
-                  <option value="sslwireless">SSL Wireless / SMS Plus</option>
-                  <option value="bulksmsbd">BulkSMSBD (bulksmsbd.net)</option>
-                  <option value="alphasms">Alpha SMS (sms.net.bd)</option>
-                  <option value="custom">Custom HTTP POST Endpoint</option>
+                  <option value="preveia">Preveia Air (air.preveia.com)</option>
                 </select>
               </div>
 
@@ -343,24 +339,30 @@ VITE_CLOUDINARY_UPLOAD_PRESET=${uploadPreset || 'foodio_dishes'}
                   type="password"
                   value={smsConfig.apiKey}
                   onChange={e => setSmsConfig({ ...smsConfig, apiKey: e.target.value })}
-                  placeholder="Paste SMS Gateway Token"
+                  placeholder="Paste the Preveia Air key (starts with pva_)"
                   className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-[#FF3B14]"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-neutral-300 uppercase mb-1">
-                  Sender ID / Masking
+                  Sender
                 </label>
-                <input
-                  type="text"
-                  value={smsConfig.senderId}
-                  onChange={e => setSmsConfig({ ...smsConfig, senderId: e.target.value })}
-                  placeholder="e.g. FOODIO or 8809612..."
-                  className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white focus:outline-none focus:border-[#FF3B14]"
-                />
+                <p className="px-3 py-2 text-[11px] text-neutral-400 leading-snug">
+                  Not needed. Preveia Air sends from the number it assigned to your company.
+                </p>
               </div>
             </div>
+
+            <label className="flex items-center gap-2 cursor-pointer text-xs text-neutral-300 font-bold">
+              <input
+                type="checkbox"
+                checked={!!smsConfig.isActive}
+                onChange={e => setSmsConfig({ ...smsConfig, isActive: e.target.checked })}
+                className="rounded border-neutral-700 text-[#FF3B14] focus:ring-0"
+              />
+              <span>Active: send real SMS login codes (tick this after pasting the key)</span>
+            </label>
 
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
               <div className="flex items-center gap-2 w-full sm:w-auto">

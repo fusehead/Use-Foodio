@@ -1,4 +1,6 @@
 import { randomPassword } from '../../services/randomPassword';
+import { FixDistricts } from '../../components/admin/FixDistricts';
+import { FeaturedRestaurants } from '../../components/admin/FeaturedRestaurants';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAdmin } from '../../context/AdminContext';
@@ -102,6 +104,9 @@ export const AdminRestaurantsPage: React.FC = () => {
   return (
     <AdminLayout>
       <div className="space-y-6">
+        <FixDistricts />
+        <FeaturedRestaurants />
+
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { onSecretsChange, useCloudMapKeys } from '../../services/platformStore';
 import { LogoManager } from '../../components/admin/LogoManager';
+import { AppLinksManager } from '../../components/admin/AppLinksManager';
 import { AdminPlatformSettings } from '../../types/admin';
 import {
   getGoogleMapsApiKey,
@@ -140,6 +141,8 @@ export const AdminSettingsPage: React.FC = () => {
         )}
 
         <LogoManager />
+
+        <AppLinksManager />
 
         <form onSubmit={handleSave} className="space-y-6">
           {/* General & Support Configuration */}
@@ -654,7 +657,7 @@ export const AdminSettingsPage: React.FC = () => {
                 <div>
                   <h3 className="text-sm font-bold text-white">Bangladeshi SMS OTP & Alert Gateway</h3>
                   <p className="text-[11px] text-neutral-400">
-                    Connect local SMS gateways (Greenweb, BulkSMS BD, SSL Wireless) for customer OTP login and order alerts.
+                    Preveia Air sends the customer OTP login codes. Paste its API key (pva_...) and switch it on.
                   </p>
                 </div>
               </div>
@@ -692,27 +695,8 @@ export const AdminSettingsPage: React.FC = () => {
                   }
                   className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white focus:outline-none focus:border-[#FF3B14]"
                 >
-                  <option value="greenweb">Greenweb BD (api.smsnet24.com)</option>
-                  <option value="bulksmsbd">BulkSMSBD.com (bangladeshbulksms.com)</option>
-                  <option value="sslwireless">SSL Wireless SMS API</option>
-                  <option value="alphasms">Alpha Net SMS (alphasms.biz)</option>
-                  <option value="custom">Custom HTTP POST Gateway</option>
+                  <option value="preveia">Preveia Air (air.preveia.com)</option>
                 </select>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-neutral-300 block mb-1">
-                  Sender ID / Approved Masking
-                </label>
-                <input
-                  type="text"
-                  placeholder="FOODIO / 8809612xxxxxx"
-                  value={smsConfig.senderId}
-                  onChange={e =>
-                    setSmsConfig(prev => ({ ...prev, senderId: e.target.value }))
-                  }
-                  className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white font-mono focus:outline-none focus:border-[#FF3B14]"
-                />
               </div>
 
               <div className="sm:col-span-2">
@@ -721,7 +705,7 @@ export const AdminSettingsPage: React.FC = () => {
                 </label>
                 <input
                   type="password"
-                  placeholder="Enter token from your SMS gateway dashboard..."
+                  placeholder="Preveia Air key (starts with pva_)"
                   value={smsConfig.apiKey}
                   onChange={e =>
                     setSmsConfig(prev => ({ ...prev, apiKey: e.target.value }))
@@ -731,18 +715,9 @@ export const AdminSettingsPage: React.FC = () => {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="text-[11px] font-bold text-neutral-300 block mb-1">
-                  HTTP API Endpoint URL
-                </label>
-                <input
-                  type="text"
-                  placeholder="https://api.smsnet24.com/v1/sms/send"
-                  value={smsConfig.endpointUrl}
-                  onChange={e =>
-                    setSmsConfig(prev => ({ ...prev, endpointUrl: e.target.value }))
-                  }
-                  className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white font-mono focus:outline-none focus:border-[#FF3B14]"
-                />
+                <p className="text-[11px] text-neutral-400 leading-snug">
+                  No sender ID or endpoint URL needed: Preveia Air sends from the number it assigned to your company.
+                </p>
               </div>
             </div>
 
@@ -806,7 +781,7 @@ export const AdminSettingsPage: React.FC = () => {
               <div className="p-3.5 bg-neutral-950 rounded-2xl border border-neutral-800 flex items-start justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-white">2. SMS OTP Gateway (Greenweb / BulkSMS BD / SSL Wireless)</span>
+                    <span className="font-bold text-white">2. SMS OTP Gateway (Preveia Air)</span>
                     <span className="text-[10px] px-2 py-0.5 rounded bg-orange-500/15 text-orange-400 font-bold">
                       {smsConfig.apiKey ? 'Configured' : 'Pending Key'}
                     </span>

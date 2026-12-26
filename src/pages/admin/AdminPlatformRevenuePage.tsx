@@ -202,7 +202,7 @@ export const AdminPlatformRevenuePage: React.FC = () => {
             </div>
           </div>
           <p className="text-[10px] text-neutral-500 mt-2">
-            Riders are paid by the rate card (৳40-৳70), the customer pays the restaurant's delivery fee. A free-delivery promo is
+            Riders are paid a fixed rate (৳30 up to 6 km, ৳40 over 6 km), the customer pays the restaurant's delivery fee. A free-delivery promo is
             already counted in Promo Cost, so the overall figure is Foodio's real result.
           </p>
         </div>

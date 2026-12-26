@@ -12,7 +12,8 @@
     "status": "node order-status-push.js",
     "rating": "node rating-sync.js",
     "timeout": "node order-timeout.js",
-    "chat": "node chat-push.js"
+    "chat": "node chat-push.js",
+    "otp": "node otp-api.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

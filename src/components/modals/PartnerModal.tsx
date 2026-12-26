@@ -1,3 +1,4 @@
+import { LAUNCH_DISTRICTS } from '../../data/bangladeshLocations';
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Modal } from '../common/Modal';
@@ -17,7 +18,7 @@ export const PartnerModal: React.FC<PartnerModalProps> = ({ isOpen, onClose }) =
     ownerName: '',
     phone: '',
     email: '',
-    area: 'Dhaka',
+    area: LAUNCH_DISTRICTS[0],
     cuisineType: '',
     estimatedDailyOrders: '20-50 orders',
     notes: '',
@@ -52,7 +53,7 @@ export const PartnerModal: React.FC<PartnerModalProps> = ({ isOpen, onClose }) =
       ownerName: '',
       phone: '',
       email: '',
-      area: 'Dhaka',
+      area: LAUNCH_DISTRICTS[0],
       cuisineType: '',
       estimatedDailyOrders: '20-50 orders',
       notes: '',

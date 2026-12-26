@@ -20,6 +20,7 @@ import {
   ChevronRight,
   ShieldAlert,
 } from 'lucide-react';
+import { useOrderPhone } from '../../services/orderContact';
 
 export const AdminOrderDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -27,6 +28,8 @@ export const AdminOrderDetailPage: React.FC = () => {
   const navigate = useNavigate();
 
   const order = id ? getOrderById(id) : undefined;
+  // the customer's number is private (orders/{id}/private/contact); admin / staff can read it
+  const customerPhone = useOrderPhone(order?.id, order?.customer.phone);
 
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
@@ -199,7 +202,7 @@ export const AdminOrderDetailPage: React.FC = () => {
                   setCallModal({
                     open: true,
                     target: order.customer.name,
-                    phone: order.customer.phone,
+                    phone: customerPhone,
                   })
                 }
                 className="text-[11px] text-orange-400 hover:underline font-bold"
@@ -209,7 +212,7 @@ export const AdminOrderDetailPage: React.FC = () => {
             </div>
             <div>
               <h3 className="font-bold text-white text-sm">{order.customer.name}</h3>
-              <p className="text-xs font-mono text-neutral-400 mt-0.5">{order.customer.phone}</p>
+              <p className="text-xs font-mono text-neutral-400 mt-0.5">{customerPhone || '-'}</p>
               <p className="text-xs text-neutral-400 mt-1">{order.deliveryAddress}</p>
             </div>
             <Link
@@ -386,6 +389,22 @@ export const AdminOrderDetailPage: React.FC = () => {
                   {order.paymentStatus}
                 </span>
               </div>
+              {order.paymentStatus === 'Refunded' && (
+                <div className="mt-2 p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/25 text-[11px] text-purple-200 space-y-0.5">
+                  <div>
+                    Refunded <strong>৳{(order.refundAmount ?? order.total).toLocaleString()}</strong>
+                    {order.refundMethod ? ` via ${order.refundMethod}` : ''}
+                    {order.refundReference ? ` (${order.refundReference})` : ''}
+                  </div>
+                  {order.refundReason && <div>Reason: {order.refundReason}</div>}
+                  {order.refundedAt && (
+                    <div className="text-purple-300/70">
+                      {new Date(order.refundedAt).toLocaleString()}
+                      {order.refundedBy ? ` · by ${order.refundedBy}` : ''}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -9,6 +9,7 @@ import {
   subscribeOrderDoc,
   pushRiderLocation,
 } from '../services/orderSync';
+import { fetchOrderPhone } from '../services/orderContact';
 import { subscribeRiderReviews, summarizeReviews } from '../services/riderReviews';
 import { useRepeatingAlert } from '../services/alertSound';
 import {
@@ -43,7 +44,7 @@ import {
 } from '../services/portalAuth';
 import { auth } from '../services/firebase';
 import { startRiderGps, GpsState } from '../services/riderGps';
-import { checkOrderForRider } from '../services/dispatch';
+import { checkOrderForRider, waitingSinceOf } from '../services/dispatch';
 import { submitRiderApplication } from '../services/riderApplications';
 import { LAUNCH_DISTRICTS } from '../data/bangladeshLocations';
 import { haversineKm } from '../services/nearby';
@@ -226,6 +227,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
   const declinedIds = useRef<Set<string>>(new Set());
+  const phoneFetchedFor = useRef<string>(''); // order id whose private customer phone was already loaded
 
   // Active Delivery
   const [activeDelivery, setActiveDelivery] = useState<RiderDelivery | null>(() => {
@@ -916,6 +918,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Realtime (Firestore): restaurant-accepted orders waiting for a rider.
   const [requestDocs, setRequestDocs] = useState<any[]>([]);
   const knownRequestIds = useRef<Set<string>>(new Set());
+  const ringSinceRef = useRef<number[]>([]);
   useEffect(() => {
     if (!isRiderLoggedIn || riderStatus !== 'online' || activeDelivery) return;
     const unsub = subscribeAvailableDeliveries(setRequestDocs);
@@ -940,6 +943,10 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .filter(d => checkOrderForRider(d, riderPos, now).visible)
       .map(docToDispatchRequest)
       .filter(m => !declinedIds.current.has(m.id));
+
+    // When did each request start waiting? Used so the bell never rings for a request that has been open for ages.
+    const sinceById = new Map(requestDocs.map(d => [String(d.id), waitingSinceOf(d)]));
+    ringSinceRef.current = mapped.map(m => sinceById.get(String(m.id)) || 0);
 
     const known = knownRequestIds.current;
     const fresh = mapped.filter(m => !known.has(m.id));
@@ -1003,13 +1010,30 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // the customer's name, phone, exact address and drop-off pin (and the final item list).
       if (d.customerName || d.phone || d.address) {
         const full = docToRiderDelivery(d);
-        setActiveDelivery(prev =>
-          prev && prev.orderId === activeOrderId && prev.customer.phone !== full.customer.phone
-            ? { ...prev, customer: full.customer, dropoff: full.dropoff, items: full.items, subtotal: full.subtotal, total: full.total }
-            : prev && prev.orderId === activeOrderId && (prev.customer.name !== full.customer.name || prev.customer.address !== full.customer.address)
-            ? { ...prev, customer: full.customer, dropoff: full.dropoff }
-            : prev
-        );
+        // The customer's phone is NOT on the order (it is in the private document the taking rider may read): keep what we already loaded.
+        setActiveDelivery(prev => {
+          if (!prev || prev.orderId !== activeOrderId) return prev;
+          const customer = { ...full.customer, phone: full.customer.phone || prev.customer.phone };
+          const changed =
+            prev.customer.phone !== customer.phone ||
+            prev.customer.name !== customer.name ||
+            prev.customer.address !== customer.address;
+          return changed
+            ? { ...prev, customer, dropoff: full.dropoff, items: full.items, subtotal: full.subtotal, total: full.total }
+            : prev;
+        });
+        if (!full.customer.phone && phoneFetchedFor.current !== activeOrderId) {
+          phoneFetchedFor.current = activeOrderId;
+          fetchOrderPhone(activeOrderId).then(phone => {
+            if (!phone) {
+              phoneFetchedFor.current = ''; // try again on the next update (e.g. the assignment was not final yet)
+              return;
+            }
+            setActiveDelivery(prev =>
+              prev && prev.orderId === activeOrderId ? { ...prev, customer: { ...prev.customer, phone } } : prev
+            );
+          });
+        }
       }
       const remote: string | undefined = d.deliveryStatus;
       if (!remote || !rank[remote]) return;
@@ -1041,7 +1065,10 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     isRiderLoggedIn && riderStatus === 'online' && !activeDelivery && availableRequests.length > 0,
     'dispatch',
     'rider',
-    5000
+    5000,
+    // Ring only for a request that started waiting in the last 20 minutes. A request nobody took (or an abandoned one that was
+    // never closed) used to keep every online rider's phone ringing for ever; it still shows in the list, just silently.
+    () => ringSinceRef.current.some(t => t > 0 && Date.now() - t < 20 * 60 * 1000)
   );
 
   const unreadNotificationCount = notifications.filter(n => !n.read).length;

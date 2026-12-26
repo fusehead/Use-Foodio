@@ -1,3 +1,4 @@
+import { useAppLinks } from '../services/appLinks';
 import React from 'react';
 import {
   Smartphone,
@@ -52,6 +53,7 @@ const FEATURES = [
 ];
 
 export const AppPromotion: React.FC<AppPromotionProps> = ({ onDownloadApp }) => {
+  const links = useAppLinks();
   return (
     <section className="py-16 sm:py-24 bg-[#0e1013] text-white relative overflow-hidden">
       {/* Background glow accents */}
@@ -106,31 +108,49 @@ export const AppPromotion: React.FC<AppPromotionProps> = ({ onDownloadApp }) => 
               ))}
             </div>
 
-            {/* Store buttons */}
+            {/* App buttons: only links that really exist are shown (see src/services/appLinks.ts) */}
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-1">
-              <button
-                type="button"
-                onClick={onDownloadApp}
-                className="w-full sm:w-auto flex items-center justify-center gap-3 px-5 py-3 rounded-2xl bg-white hover:bg-neutral-100 text-neutral-900 transition-colors cursor-pointer shadow-lg shadow-black/30"
-              >
-                <Play className="w-5 h-5 fill-current" />
-                <span className="text-left leading-tight">
-                  <span className="block text-[10px] font-medium text-neutral-500">Get it on</span>
-                  <span className="block text-sm font-extrabold">Google Play</span>
-                </span>
-              </button>
+              {links.playStore ? (
+                <a
+                  href={links.playStore}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto flex items-center justify-center gap-3 px-5 py-3 rounded-2xl bg-white hover:bg-neutral-100 text-neutral-900 transition-colors cursor-pointer"
+                >
+                  <Play className="w-5 h-5 fill-current" />
+                  <span className="text-left leading-tight">
+                    <span className="block text-[10px] font-medium text-neutral-500">Get it on</span>
+                    <span className="block text-sm font-extrabold">Google Play</span>
+                  </span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onDownloadApp}
+                  className="w-full sm:w-auto flex items-center justify-center gap-3 px-5 py-3 rounded-2xl bg-white hover:bg-neutral-100 text-neutral-900 transition-colors cursor-pointer"
+                >
+                  <Smartphone className="w-5 h-5" />
+                  <span className="text-left leading-tight">
+                    <span className="block text-[10px] font-medium text-neutral-500">Foodio app</span>
+                    <span className="block text-sm font-extrabold">Get the app</span>
+                  </span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={onDownloadApp}
-                className="w-full sm:w-auto flex items-center justify-center gap-3 px-5 py-3 rounded-2xl bg-white/[0.06] hover:bg-white/10 border border-white/15 text-white transition-colors cursor-pointer"
-              >
-                <Smartphone className="w-5 h-5" />
-                <span className="text-left leading-tight">
-                  <span className="block text-[10px] font-medium text-neutral-400">Download on the</span>
-                  <span className="block text-sm font-extrabold">App Store</span>
-                </span>
-              </button>
+              {links.appStore && (
+                <a
+                  href={links.appStore}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto flex items-center justify-center gap-3 px-5 py-3 rounded-2xl bg-white/[0.06] hover:bg-white/10 border border-white/15 text-white transition-colors cursor-pointer"
+                >
+                  <Smartphone className="w-5 h-5" />
+                  <span className="text-left leading-tight">
+                    <span className="block text-[10px] font-medium text-neutral-400">Download on the</span>
+                    <span className="block text-sm font-extrabold">App Store</span>
+                  </span>
+                </a>
+              )}
 
               <button
                 type="button"

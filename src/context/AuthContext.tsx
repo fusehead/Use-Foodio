@@ -8,7 +8,7 @@ import {
   initialDemoOrders,
   initialDemoNotifications,
 } from '../data/userData';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
 import { auth } from '../services/firebase';
 import { portalRoleOfUser } from '../services/portalAuth';
 import { ADMIN_EMAIL } from '../services/adminAuth';
@@ -30,6 +30,10 @@ interface AuthContextType {
   login: (identifier: string, password?: string) => Promise<boolean>;
   register: (name: string, email: string, phone: string, password?: string) => Promise<boolean>;
   loginWithGoogle: () => Promise<boolean>;
+  /** Mobile-number login: sign in with the token the OTP server gave after the SMS code was right. */
+  loginWithOtpToken: (token: string) => Promise<boolean>;
+  /** After a signed-in account (Google ...) verified its mobile number by SMS: refresh the login so orders are allowed. */
+  refreshAfterPhoneVerified: () => Promise<void>;
   sendPasswordReset: (identifier: string) => Promise<string>;
   authReady: boolean;
   logout: () => void;
@@ -286,6 +290,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const loginWithOtpToken = async (token: string): Promise<boolean> => {
+    try {
+      const cred = await signInWithCustomToken(auth, token);
+      const u = await loadOrCreateProfile(cred.user);
+      setUser(u);
+      return true;
+    } catch (e: any) {
+      throw new Error(e?.code ? friendlyAuthError(e) : e?.message || friendlyAuthError(e));
+    }
+  };
+
+  const refreshAfterPhoneVerified = async (): Promise<void> => {
+    const fb = auth.currentUser;
+    if (!fb) return;
+    await fb.getIdToken(true); // pick up the new `phone` claim
+    setUser(await loadOrCreateProfile(fb));
+  };
+
   const loginWithGoogle = async (): Promise<boolean> => {
     try {
       const u = await signInWithGoogle();
@@ -439,6 +461,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         register,
         loginWithGoogle,
+        loginWithOtpToken,
+        refreshAfterPhoneVerified,
         sendPasswordReset,
         authReady,
         logout,

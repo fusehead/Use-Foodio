@@ -108,13 +108,23 @@ export async function loadOrCreateProfile(fb: FbUser, extras: Partial<User> = {}
     console.warn('Could not read profile:', e);
   }
 
+  // The mobile number he proved by SMS rides inside his login token (set by push-worker/otp-api.js)
+  let verifiedPhone = '';
+  try {
+    const claims = (await fb.getIdTokenResult()).claims as Record<string, unknown>;
+    if (typeof claims.phone === 'string') verifiedPhone = claims.phone;
+  } catch {
+    /* no token yet */
+  }
+
   const base: User = {
     id: fb.uid,
     name: data?.name || extras.name || fb.displayName || (fb.email ? fb.email.split('@')[0] : 'Customer'),
     email: data?.email || extras.email || fb.email || '',
-    phone: data?.phone || extras.phone || '',
+    phone: verifiedPhone || data?.phone || extras.phone || '',
     avatar: hasRealAvatar(data?.avatar) ? data.avatar : fb.photoURL || '',
     preferences: data?.preferences || defaultPreferences,
+    phoneVerified: !!verifiedPhone,
   };
 
   // Admin can suspend an account from Admin -> Customers
@@ -128,11 +138,11 @@ export async function loadOrCreateProfile(fb: FbUser, extras: Partial<User> = {}
       // first time we see this customer (Google sign-up, or profile write failed earlier): create the record
       await setDoc(
         ref,
-        { ...base, signupMethod: isGoogle ? 'google' : 'email', status: 'Active', createdAt: Date.now(), lastLoginAt: Date.now() },
+        { ...(({ phoneVerified: _pv, ...rest }) => rest)(base), signupMethod: verifiedPhone ? 'phone' : isGoogle ? 'google' : 'email', status: 'Active', createdAt: Date.now(), lastLoginAt: Date.now() },
         { merge: true }
       );
     } else {
-      await setDoc(ref, { lastLoginAt: Date.now() }, { merge: true });
+      await setDoc(ref, { lastLoginAt: Date.now(), ...(verifiedPhone && data?.phone !== verifiedPhone ? { phone: verifiedPhone } : {}) }, { merge: true });
     }
   } catch (e) {
     console.warn('Could not save profile:', e);

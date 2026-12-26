@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePinTop } from '../services/featured';
 import { useParams, Link } from 'react-router-dom';
 import { FoodioAPI } from '../services/api';
 import { categoriesData } from '../data/categories';
@@ -22,6 +23,7 @@ export const CategoryPage: React.FC = () => {
   const [quickViewItem, setQuickViewItem] = useState<MenuItem | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>('recommended');
 
+  const pinTop = usePinTop();
   const categoryMeta: Category | undefined = useMemo(() => {
     return categoriesData.find(
       c =>
@@ -148,7 +150,7 @@ export const CategoryPage: React.FC = () => {
             </div>
           ) : restaurants.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {restaurants.map(r => (
+              {(sortBy === 'recommended' ? pinTop(restaurants, r => r) : restaurants).map(r => (
                 <RestaurantCard key={r.id} restaurant={r} />
               ))}
             </div>

@@ -42,7 +42,7 @@ export function docToAdminOrder(d: any): AdminOrder {
     id,
     orderNumber: d.orderNumber || id,
     customer: {
-      id: d.userId || `CUST-${id}`,
+      id: d.customerId || d.userId || `CUST-${id}`,
       name: d.customerName || addr.customerName || 'Customer',
       phone: d.phone || addr.phone || '',
       email: d.email || '',
@@ -97,6 +97,12 @@ export function docToAdminOrder(d: any): AdminOrder {
     cancelReason: typeof d.cancelReason === 'string' ? d.cancelReason : undefined,
     autoCancelled: d.autoCancelled === true,
     refundDue: d.refundDue === true,
+    refundAmount: typeof d.refundAmount === 'number' ? d.refundAmount : undefined,
+    refundMethod: typeof d.refundMethod === 'string' ? d.refundMethod : undefined,
+    refundReason: typeof d.refundReason === 'string' ? d.refundReason : undefined,
+    refundReference: typeof d.refundReference === 'string' ? d.refundReference : undefined,
+    refundedAt: typeof d.refundedAt === 'number' ? d.refundedAt : undefined,
+    refundedBy: typeof d.refundedBy === 'string' ? d.refundedBy : undefined,
     cancelledAtMs: typeof d.cancelledAt === 'number' ? d.cancelledAt : undefined,
     timeline: { placed: d.createdAt || '', ...(d.timeline || {}) },
   };
@@ -112,10 +118,10 @@ export interface OrderMoney {
   restaurantPayable: number; // food value minus commission (a promo never reduces this)
   promoCost: number; // the promo discount - paid by Foodio
   platformNet: number; // commission - promoCost
-  riderPayable: number; // delivery fee collected for the rider
+  riderPayable: number; // what the rider is really paid for this order (fixed rate), 0 until the rider completes it
 }
 
-export function orderMoney(o: AdminOrder, commissionPct: number): OrderMoney {
+export function orderMoney(o: AdminOrder, commissionPct: number, riderPay?: Record<string, number>): OrderMoney {
   const l = orderLedger(o, commissionPct);
   return {
     gross: l.customerPaid,
@@ -124,7 +130,8 @@ export function orderMoney(o: AdminOrder, commissionPct: number): OrderMoney {
     restaurantPayable: l.restaurantPayable,
     promoCost: l.promoCost,
     platformNet: l.platformNet,
-    riderPayable: l.deliveryFee,
+    // Riders get a fixed amount per delivery (not the customer's delivery fee). Without the rider records, fall back to the fee.
+    riderPayable: riderPay ? riderPay[o.id] || 0 : l.deliveryFee,
   };
 }
 
@@ -161,7 +168,7 @@ const isEarned = (o: AdminOrder) => o.completed === true;
 /**
  * @param rateFor commission % of a restaurant (by restaurant id) - use useRateResolver().rateFor so every screen agrees.
  */
-export function computeAdminStats(orders: AdminOrder[], rateFor: (restaurantId: string) => number, days = 7) {
+export function computeAdminStats(orders: AdminOrder[], rateFor: (restaurantId: string) => number, days = 7, riderPay?: Record<string, number>) {
   const todayStart = startOfDay(Date.now());
   const DAY = 24 * 60 * 60 * 1000;
 
@@ -191,7 +198,7 @@ export function computeAdminStats(orders: AdminOrder[], rateFor: (restaurantId: 
   let allTimePromoCost = 0;
 
   orders.forEach(o => {
-    const money = orderMoney(o, rateFor(o.restaurant.id));
+    const money = orderMoney(o, rateFor(o.restaurant.id), riderPay);
     if (isEarned(o)) {
       allTimeGross += money.gross;
       allTimeCommission += money.commission;

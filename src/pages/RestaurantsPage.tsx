@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePinTop } from '../services/featured';
 import { useCityStates, isCityOpen } from '../services/serviceAreas';
 import { IS_APP } from '../appMode';
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -117,12 +118,16 @@ export const RestaurantsPage: React.FC = () => {
   };
 
   // "Near me": attach distance, keep only restaurants inside the radius, nearest first.
+  const pinTop = usePinTop();
   const visible = useMemo(() => {
-    if (!userCoords) return restaurants.map(r => ({ restaurant: r, distanceKm: undefined as number | undefined, approx: false }));
+    if (!userCoords) {
+      const all = restaurants.map(r => ({ restaurant: r, distanceKm: undefined as number | undefined, approx: false }));
+      return filters.sortBy === 'recommended' ? pinTop(all, x => x.restaurant) : all;
+    }
     const list = withDistances(restaurants, userCoords).filter(x => x.distanceKm <= radiusKm);
-    if (filters.sortBy === 'recommended') list.sort((a, b) => a.distanceKm - b.distanceKm);
-    return list;
-  }, [restaurants, userCoords, radiusKm, filters.sortBy]);
+    if (filters.sortBy !== 'recommended') return list;
+    return pinTop(list.sort((a, b) => a.distanceKm - b.distanceKm), x => x.restaurant);
+  }, [restaurants, userCoords, radiusKm, filters.sortBy, pinTop]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;

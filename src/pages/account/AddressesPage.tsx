@@ -1,3 +1,4 @@
+import { LAUNCH_DISTRICTS } from '../../data/bangladeshLocations';
 import React, { useState } from 'react';
 import { AccountLayout } from '../../components/account/AccountLayout';
 import { useAuth } from '../../context/AuthContext';
@@ -40,7 +41,7 @@ export const AddressesPage: React.FC = () => {
     label: 'Home',
     name: user?.name || '',
     phone: user?.phone || '',
-    area: 'Dhaka',
+    area: LAUNCH_DISTRICTS[0],
     address: '',
     instructions: '',
     isDefault: false,
@@ -52,7 +53,7 @@ export const AddressesPage: React.FC = () => {
       label: 'Home',
       name: user?.name || '',
       phone: user?.phone || '',
-      area: 'Dhaka',
+      area: LAUNCH_DISTRICTS[0],
       address: '',
       instructions: '',
       isDefault: addresses.length === 0,

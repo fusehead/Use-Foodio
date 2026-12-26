@@ -10,7 +10,7 @@
  *  activityLogs/{id}      ops create, ops read
  */
 import { useSyncExternalStore } from 'react';
-import { collection, deleteDoc, doc, getDoc, onSnapshot, orderBy, query, limit, setDoc, Unsubscribe } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, onSnapshot, orderBy, query, limit, setDoc, updateDoc, Unsubscribe } from 'firebase/firestore';
 import { db } from './firebase';
 import type { AdminActivityLog, AdminCategory, AdminPlatformSettings } from '../types/admin';
 
@@ -373,3 +373,8 @@ export function subscribePushHistory(onData: (rows: AdminPlatformNotification[])
     err => console.warn('Push history listener failed:', err)
   );
 }
+
+// ---------------------------------------------------------------------------
+// Refund record on an order (money handed back to the customer)
+// ---------------------------------------------------------------------------
+export const writeOrderRefund = (orderId: string, data: Record<string, any>) => updateDoc(doc(db, 'orders', orderId), data);

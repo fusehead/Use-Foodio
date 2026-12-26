@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { usePinTop } from '../services/featured';
 import { Link, useNavigate } from 'react-router-dom';
 import { SectionHeading } from './common/SectionHeading';
 import { RestaurantCard } from './RestaurantCard';
@@ -66,14 +67,16 @@ export const RestaurantPreview: React.FC<RestaurantPreviewProps> = ({
   }, [restaurants, selectedCategory, searchQuery, selectedLocation, userCoords]);
 
   // "Near me": distance on every card, only restaurants inside the radius, nearest first
+  const pinTop = usePinTop();
   const visible = useMemo(() => {
     if (!userCoords) {
-      return filteredRestaurants.map(r => ({ restaurant: r, distanceKm: undefined as number | undefined, approx: false }));
+      return pinTop(filteredRestaurants.map(r => ({ restaurant: r, distanceKm: undefined as number | undefined, approx: false })), x => x.restaurant);
     }
-    return withDistances(filteredRestaurants, userCoords)
+    const near = withDistances(filteredRestaurants, userCoords)
       .filter(x => x.distanceKm <= radiusKm)
       .sort((a, b) => a.distanceKm - b.distanceKm);
-  }, [filteredRestaurants, userCoords, radiusKm]);
+    return pinTop(near, x => x.restaurant);
+  }, [filteredRestaurants, userCoords, radiusKm, pinTop]);
 
   return (
     <section id="restaurants" className="py-16 sm:py-24 bg-white relative">

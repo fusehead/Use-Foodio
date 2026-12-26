@@ -7,6 +7,7 @@
  *
  * Nothing here is demo data: a new rider starts at ৳0 and every number comes from these collections.
  */
+import { useEffect, useState } from 'react';
 import {
   collection,
   doc,
@@ -167,4 +168,25 @@ export function buildWeeklyStats(records: RiderEarningRecord[]): DayStat[] {
     out.push({ day: names[d.getDay()], trips: s?.trips || 0, earnings: s?.earnings || 0, hoursOnline: 0 });
   }
   return out;
+}
+
+/**
+ * What riders were REALLY paid for each delivered order (orderId -> taka), live. Admin screens use this for "rider pay":
+ * riders get a fixed amount per delivery, which is not the delivery fee the customer paid.
+ */
+export function useRiderPayByOrder(): Record<string, number> {
+  const [map, setMap] = useState<Record<string, number>>({});
+  useEffect(
+    () =>
+      subscribeAllRiderEarnings(recs => {
+        const m: Record<string, number> = {};
+        (recs as any[]).forEach(r => {
+          const id = r.orderId || r.id;
+          if (id) m[id] = (m[id] || 0) + (Number(r.total) || 0);
+        });
+        setMap(m);
+      }),
+    []
+  );
+  return map;
 }

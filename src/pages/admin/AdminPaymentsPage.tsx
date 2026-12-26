@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useAdmin } from '../../context/AdminContext';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { AdminStatusBadge } from '../../components/admin/AdminStatusBadge';
-import { ConfirmModal } from '../../components/admin/AdminModals';
 import {
   CreditCard,
   Search,
@@ -19,24 +18,21 @@ import {
 } from 'lucide-react';
 
 export const AdminPaymentsPage: React.FC = () => {
-  const { orders, updateOrderStatus } = useAdmin();
+  const { orders, refundOrder } = useAdmin();
 
   const [search, setSearch] = useState('');
   const [methodFilter, setMethodFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [refundModal, setRefundModal] = useState<{
-    isOpen: boolean;
-    orderId: string;
-    orderNumber: string;
-    amount: number;
-    customerName: string;
-  }>({
-    isOpen: false,
-    orderId: '',
-    orderNumber: '',
-    amount: 0,
-    customerName: '',
-  });
+  // Refund dialog
+  const REFUND_REASONS = ['Wrong or missing item', 'Food quality problem', 'Order was very late', 'Order cancelled after payment', 'Customer complaint', 'Other'];
+  const REFUND_METHODS = ['Cash', 'bKash', 'Nagad', 'Rocket', 'Bank transfer', 'Credit on next order'];
+  const [refundFor, setRefundFor] = useState<{ orderId: string; orderNumber: string; total: number; customer: string } | null>(null);
+  const [rAmount, setRAmount] = useState('');
+  const [rMethod, setRMethod] = useState(REFUND_METHODS[0]);
+  const [rReason, setRReason] = useState(REFUND_REASONS[0]);
+  const [rRef, setRRef] = useState('');
+  const [rBusy, setRBusy] = useState(false);
+  const [rError, setRError] = useState('');
 
   // One payment line per order. The payment status comes from what really happened to the order (see docToAdminOrder):
   // delivered cash-on-delivery = Paid (cash collected), cancelled = Cancelled (no money moved), otherwise Pending.
@@ -52,6 +48,9 @@ export const AdminPaymentsPage: React.FC = () => {
     status: order.paymentStatus,
     date: order.createdAt,
     refundDue: order.refundDue === true && order.paymentStatus === 'Paid',
+    refundAmount: order.refundAmount,
+    refundMethod: order.refundMethod,
+    refundReason: order.refundReason,
     transactionId: undefined as string | undefined, // no online gateway is connected yet, so there is no real transaction id to show
   }));
 
@@ -73,23 +72,34 @@ export const AdminPaymentsPage: React.FC = () => {
   const totalGross = live.reduce((acc, p) => acc + p.amount, 0);
   const totalPaid = live.filter(p => p.status === 'Paid').reduce((acc, p) => acc + p.amount, 0);
   const totalPending = live.filter(p => p.status === 'Pending').reduce((acc, p) => acc + p.amount, 0);
-  const totalRefunded = payments.filter(p => p.status === 'Refunded').reduce((acc, p) => acc + p.amount, 0);
+  const totalRefunded = payments.filter(p => p.status === 'Refunded').reduce((acc, p) => acc + (p.refundAmount ?? p.amount), 0);
   const cancelledCount = payments.length - live.length;
 
   const handleOpenRefund = (p: typeof payments[0]) => {
-    setRefundModal({
-      isOpen: true,
-      orderId: p.orderId,
-      orderNumber: p.orderNumber,
-      amount: p.amount,
-      customerName: p.customer,
-    });
+    setRefundFor({ orderId: p.orderId, orderNumber: p.orderNumber, total: p.amount, customer: p.customer });
+    setRAmount(String(p.amount));
+    setRMethod(p.method === 'COD' ? 'Cash' : 'bKash');
+    setRReason(REFUND_REASONS[0]);
+    setRRef('');
+    setRError('');
   };
 
-  const handleConfirmRefund = () => {
-    // Mark order as cancelled/refunded
-    updateOrderStatus(refundModal.orderId, 'CANCELLED', 'Admin refunded transaction');
-    setRefundModal(prev => ({ ...prev, isOpen: false }));
+  const handleConfirmRefund = async () => {
+    if (!refundFor) return;
+    if (rMethod !== 'Cash' && rMethod !== 'Credit on next order' && !rRef.trim()) {
+      setRError('Enter the transaction ID / reference of the money you sent.');
+      return;
+    }
+    setRBusy(true);
+    setRError('');
+    try {
+      await refundOrder(refundFor.orderId, { amount: Number(rAmount), method: rMethod, reason: rReason, reference: rRef });
+      setRefundFor(null);
+    } catch (e: any) {
+      setRError(e?.code === 'permission-denied' ? 'Not allowed: sign in as admin / finance and publish the latest firestore.rules.' : e?.message || String(e));
+    } finally {
+      setRBusy(false);
+    }
   };
 
   return (
@@ -279,6 +289,12 @@ export const AdminPaymentsPage: React.FC = () => {
                         >
                           {p.status}
                         </span>
+                        {p.status === 'Refunded' && (
+                          <div className="text-[10px] text-neutral-500 mt-1">
+                            ৳{(p.refundAmount ?? p.amount).toLocaleString()}
+                            {p.refundMethod ? ` via ${p.refundMethod}` : ''}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -287,8 +303,7 @@ export const AdminPaymentsPage: React.FC = () => {
                               Refund due
                             </span>
                           )}
-                          {/* a delivered cash-on-delivery order is never refunded here: refund only applies to online payments */}
-                          {p.status === 'Paid' && p.method !== 'COD' && (
+                          {p.status === 'Paid' && (
                             <button
                               type="button"
                               onClick={() => handleOpenRefund(p)}
@@ -314,15 +329,58 @@ export const AdminPaymentsPage: React.FC = () => {
         </div>
       </div>
 
-      <ConfirmModal
-        isOpen={refundModal.isOpen}
-        title="Authorize Customer Refund"
-        message={`Confirm refund of ৳${refundModal.amount} for Order ${refundModal.orderNumber} to customer ${refundModal.customerName}? (transaction will be marked refunded)`}
-        confirmLabel="Confirm Refund"
-        confirmVariant="danger"
-        onConfirm={handleConfirmRefund}
-        onCancel={() => setRefundModal(prev => ({ ...prev, isOpen: false }))}
-      />
+      {refundFor && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => !rBusy && setRefundFor(null)}>
+          <div className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-4 [color-scheme:dark]" onClick={e => e.stopPropagation()}>
+            <div>
+              <h3 className="text-base font-black text-white">Refund to customer</h3>
+              <p className="text-xs text-neutral-400 mt-0.5">
+                Order #{refundFor.orderNumber} · {refundFor.customer} · paid ৳{refundFor.total.toLocaleString()}
+              </p>
+            </div>
+            <label className="block text-xs text-neutral-400 font-bold space-y-1.5">
+              Refund amount (৳)
+              <input type="number" min={1} max={refundFor.total} value={rAmount} onChange={e => setRAmount(e.target.value)} className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white text-xs focus:outline-none focus:border-[#FF3B14]" />
+              <span className="block text-[10px] font-normal text-neutral-500">Full amount, or less for a partial refund (maximum ৳{refundFor.total.toLocaleString()}).</span>
+            </label>
+            <label className="block text-xs text-neutral-400 font-bold space-y-1.5">
+              Reason
+              <select value={rReason} onChange={e => setRReason(e.target.value)} className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white text-xs focus:outline-none focus:border-[#FF3B14]">
+                {REFUND_REASONS.map(r => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs text-neutral-400 font-bold space-y-1.5">
+              How is the money returned?
+              <select value={rMethod} onChange={e => setRMethod(e.target.value)} className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white text-xs focus:outline-none focus:border-[#FF3B14]">
+                {REFUND_METHODS.map(r => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+            {rMethod !== 'Cash' && rMethod !== 'Credit on next order' && (
+              <label className="block text-xs text-neutral-400 font-bold space-y-1.5">
+                Transaction ID / reference
+                <input value={rRef} onChange={e => setRRef(e.target.value)} className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-white text-xs focus:outline-none focus:border-[#FF3B14]" placeholder="e.g. TrxID of the money you sent" />
+              </label>
+            )}
+            <p className="text-[10px] text-neutral-500 bg-neutral-950 border border-neutral-800 rounded-xl p-2.5">
+              This records that you returned the money. It does NOT send money by itself (no payment gateway is connected): send it yourself first, then confirm here.
+              It also does not change the restaurant settlement or rider pay: decide who bears the cost separately.
+            </p>
+            {rError && <p className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs font-bold text-rose-300">{rError}</p>}
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={() => setRefundFor(null)} disabled={rBusy} className="flex-1 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-bold cursor-pointer">
+                Cancel
+              </button>
+              <button type="button" onClick={handleConfirmRefund} disabled={rBusy} className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50">
+                {rBusy ? 'Saving...' : 'Confirm refund'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AdminLayout>
   );
 };

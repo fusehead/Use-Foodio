@@ -390,7 +390,7 @@ export const PartnerOrdersPage: React.FC = () => {
                       {order.customer.name}
                     </div>
                     <div className="text-neutral-500">
-                      {order.customer.phone} • {order.customer.area}
+                      {order.customer.area}
                     </div>
                     <div className="text-neutral-400 text-[11px] truncate">
                       {order.customer.address}

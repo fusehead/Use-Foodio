@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../common/Button';
+import { UpsellCarousel } from './UpsellCarousel';
 import { X, Plus, Minus, Trash2, ShoppingBag, ArrowRight, Store, Bike } from 'lucide-react';
 
 export const CartDrawer: React.FC = () => {
@@ -167,6 +168,11 @@ export const CartDrawer: React.FC = () => {
                   </button>
                 </div>
               ))
+            )}
+            {cartItems.length > 0 && (
+              <div className="pt-3 mt-1 border-t border-neutral-100">
+                <UpsellCarousel />
+              </div>
             )}
           </div>
 

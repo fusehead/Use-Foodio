@@ -265,7 +265,7 @@ export function registerCustomerAccount(account: Omit<CustomerAccount, 'id' | 'c
 // ================= EXTERNAL APIS CONFIGURATION STORAGE =================
 
 export interface SmsGatewayConfig {
-  provider: 'greenweb' | 'sslwireless' | 'bulksmsbd' | 'alphasms' | 'custom';
+  provider: 'preveia';
   apiKey: string;
   senderId: string;
   endpointUrl: string;
@@ -297,15 +297,19 @@ export interface PaymentGatewayConfig {
 
 export function getSmsConfig(): SmsGatewayConfig {
   if (typeof window === 'undefined') {
-    return { provider: 'greenweb', apiKey: '', senderId: 'FOODIO', endpointUrl: 'https://api.smsnet24.com/v1/sms/send', isActive: false };
+    return { provider: 'preveia', apiKey: '', senderId: '', endpointUrl: '', isActive: false };
   }
   try {
     const cloud = getSecret<SmsGatewayConfig>('sms');
-    if (cloud) return { ...{ provider: 'greenweb', apiKey: '', senderId: 'FOODIO', endpointUrl: '', isActive: false }, ...cloud } as SmsGatewayConfig;
+    if (cloud) {
+      // A key saved for the OLD gateway (Greenweb, BulkSMSBD, ...) does not work with Preveia Air: start clean so the new key is pasted.
+      if ((cloud as any).provider !== 'preveia') return { provider: 'preveia', apiKey: '', senderId: '', endpointUrl: '', isActive: false };
+      return { ...{ provider: 'preveia', apiKey: '', senderId: '', endpointUrl: '', isActive: false }, ...cloud } as SmsGatewayConfig;
+    }
     const raw = localStorage.getItem(KEY_SMS_CONFIG);
-    return raw ? JSON.parse(raw) : { provider: 'greenweb', apiKey: '', senderId: 'FOODIO', endpointUrl: 'https://api.smsnet24.com/v1/sms/send', isActive: false };
+    return raw ? JSON.parse(raw) : { provider: 'preveia', apiKey: '', senderId: '', endpointUrl: '', isActive: false };
   } catch {
-    return { provider: 'greenweb', apiKey: '', senderId: 'FOODIO', endpointUrl: '', isActive: false };
+    return { provider: 'preveia', apiKey: '', senderId: '', endpointUrl: '', isActive: false };
   }
 }
 

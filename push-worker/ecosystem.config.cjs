@@ -13,5 +13,6 @@ module.exports = {
     app('foodio-chat', 'chat-push.js'),           // chat messages push
     app('foodio-rating', 'rating-sync.js'),       // real restaurant ratings
     app('foodio-timeout', 'order-timeout.js'),    // auto-cancel orders the restaurant ignores
+    app('foodio-otp', 'otp-api.js'),              // mobile-number login: sends and checks the SMS codes
   ],
 };

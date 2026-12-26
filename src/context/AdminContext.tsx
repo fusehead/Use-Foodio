@@ -50,6 +50,7 @@ import {
   addMenuItemToStore,
   addMenuItemsBulkToStore,
   mergeMenuSizesInStore,
+  clearMenuInStore,
   updateMenuItemInStore,
   deleteMenuItemFromStore,
   clearAllRestaurantsFromStore,
@@ -76,6 +77,7 @@ import {
   seedCategoriesOnce,
   subscribeActivityLogs,
   writeActivityLog,
+  writeOrderRefund,
   subscribeAdminOffers,
   subscribePushHistory,
 } from '../services/platformStore';
@@ -120,6 +122,8 @@ interface AdminContextType {
   settings: AdminPlatformSettings;
 
   // Actions
+  /** Record a refund (money returned to the customer). Saved on the order in Firestore; rejects if it can not be saved. */
+  refundOrder: (orderId: string, data: { amount: number; method: string; reason: string; reference?: string }) => Promise<void>;
   updateOrderStatus: (orderId: string, newStatus: OrderLifecycleStatus, reason?: string) => void;
   assignRiderToOrder: (orderId: string, riderId: string) => void;
   approveRestaurantApplication: (appId: string) => void;
@@ -142,11 +146,12 @@ interface AdminContextType {
     password?: string;
     payoutMethod?: string;
     payoutAccount?: string;
-  }, opts?: { onLogin?: (created: boolean) => void }) => AdminRestaurant;
+  }) => AdminRestaurant;
   updateRestaurant: (id: string, updates: Partial<AdminRestaurant>) => void;
   deleteRestaurant: (id: string) => void;
   addMenuItemToRestaurant: (restaurantId: string, item: Omit<MenuItem, 'id' | 'restaurantId' | 'restaurantName'>) => MenuItem | null;
   mergeMenuSizes: (restaurantId: string) => number;
+  clearMenu: (restaurantId: string) => void;
   addMenuItemsBulk: (restaurantId: string, items: Omit<MenuItem, 'id' | 'restaurantId' | 'restaurantName'>[]) => number;
   updateMenuItem: (restaurantId: string, itemId: string, updates: Partial<MenuItem>) => void;
   deleteMenuItem: (restaurantId: string, itemId: string) => void;
@@ -564,6 +569,30 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     addLog('Updated Order Status', 'Order', orderId, `Order #${orderId}`, `Status changed to ${newStatus}${reason ? ` (${reason})` : ''}`);
   };
 
+  const refundOrder = async (orderId: string, d: { amount: number; method: string; reason: string; reference?: string }): Promise<void> => {
+    const ord = orders.find(o => o.id === orderId);
+    if (!ord) throw new Error('Order not found.');
+    if (ord.paymentStatus === 'Refunded') throw new Error('This order was already refunded.');
+    const amount = Math.round(d.amount);
+    if (!(amount > 0)) throw new Error('Enter the refund amount.');
+    if (amount > ord.total) throw new Error(`The refund can not be more than the order total (৳${ord.total}).`);
+    if (!d.reason.trim()) throw new Error('Choose a reason for the refund.');
+    const patch = {
+      paymentStatus: 'Refunded',
+      refundAmount: amount,
+      refundMethod: d.method,
+      refundReason: d.reason.trim().slice(0, 300),
+      ...(d.reference?.trim() ? { refundReference: d.reference.trim().slice(0, 120) } : {}),
+      refundedAt: Date.now(),
+      refundedBy: currentAdmin.name,
+      refundDue: false,
+      updatedAt: Date.now(),
+    };
+    await writeOrderRefund(orderId, patch);
+    setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, paymentStatus: 'Refunded', refundDue: false, refundAmount: amount, refundMethod: d.method, refundReason: patch.refundReason, refundedAt: patch.refundedAt } : o)));
+    addLog('Refunded Order', 'Order', orderId, `Order #${ord.orderNumber}`, `Refunded ৳${amount} to the customer (${d.method}). Reason: ${patch.refundReason}`);
+  };
+
   const assignRiderToOrder = (orderId: string, riderId: string) => {
     const targetRider = allRiders.find(r => r.id === riderId);
     if (!targetRider) return;
@@ -638,33 +667,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         password: tempPassword,
         payoutMethod: app.payoutMethod ? payoutLabels[app.payoutMethod] : undefined,
         payoutAccount,
-      },
-      {
-        // Runs when the partner login really exists. Sends the welcome e-mail (Phone + one-time password).
-        onLogin: async isNewLogin => {
-          const email = (app.email || '').trim();
-          let mailNote = 'No e-mail was sent (this application has no e-mail address).';
-          if (isNewLogin && isValidEmail(email)) {
-            try {
-              await queueRestaurantWelcomeEmail({
-                to: email,
-                name: app.ownerName,
-                restaurantName: app.restaurantName,
-                restaurantId: created.id,
-                phone: app.phone,
-                password: tempPassword,
-              });
-              mailNote = `A welcome e-mail with the login details is being sent to ${email}.`;
-              addLog('Welcome e-mail queued', 'Restaurant', created.id, app.restaurantName, `Welcome e-mail with login queued for ${email}.`);
-            } catch (mailErr) {
-              console.warn('Could not queue the welcome e-mail:', mailErr);
-              mailNote = 'The welcome e-mail could NOT be queued. Please give the details to the restaurant yourself.';
-            }
-          } else if (!isNewLogin) {
-            mailNote = 'This restaurant already had a login, so the password above was not changed and no e-mail was sent.';
-          }
-          window.alert(`Restaurant login created for ${app.restaurantName}.\n\nLogin (phone): ${app.phone}\nPassword: ${tempPassword}\n\n${mailNote}\nThis is a ONE-TIME password: the restaurant is asked to set its own new password at the first sign-in. It is not shown again.`);
-        },
       }
     );
 
@@ -705,9 +707,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const addRestaurant = (
-    input: Parameters<typeof addRestaurantToStore>[0] & { payoutMethod?: string; payoutAccount?: string },
-    opts?: { onLogin?: (created: boolean) => void }
+    input: Parameters<typeof addRestaurantToStore>[0] & { payoutMethod?: string; payoutAccount?: string; password?: string }
   ): AdminRestaurant => {
+    // A random one-time password; the restaurant must choose its own at the first sign-in.
+    const password = input.password || randomPassword(10);
     const created = addRestaurantToStore({
       ...input,
       deliveryFee: input.deliveryFee ?? settings.delivery.baseDeliveryFee,
@@ -735,10 +738,31 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ownerName: input.ownerName || 'Merchant Partner',
       phone: input.phone,
       email: input.email || `${created.slug}@foodio.partner`,
-      password: (input as any).password || randomPassword(10),
+      password,
       status: 'Active',
-    }).then(({ created: isNew }) => {
-      opts?.onLogin?.(isNew);
+    }).then(async ({ created: isNew }) => {
+      if (!isNew) {
+        window.alert(`${created.name} already had a login, so no new password was made and nothing was sent.`);
+        return;
+      }
+      // Welcome message with the login: e-mail (if given) + SMS. Sent by push-worker/mail-worker.js.
+      const email = (input.email || '').trim();
+      let note = 'The welcome SMS' + (isValidEmail(email) ? ` and e-mail (${email}) are` : ' is') + ' being sent.';
+      try {
+        await queueRestaurantWelcomeEmail({
+          to: email,
+          name: input.ownerName || 'Partner',
+          restaurantName: created.name,
+          restaurantId: created.id,
+          phone: input.phone,
+          password,
+        });
+        addLog('Welcome message queued', 'Restaurant', created.id, created.name, 'Login details queued for SMS / e-mail.');
+      } catch (mailErr) {
+        console.warn('Could not queue the welcome message:', mailErr);
+        note = 'The welcome message could NOT be queued. Please give the details to the restaurant yourself.';
+      }
+      window.alert(`Restaurant login created for ${created.name}.\n\nLogin (phone): ${input.phone}\nOne-time password: ${password}\n\n${note}\nThis password is not shown again.`);
     }).catch(err => {
       console.warn('Could not create the partner login:', err);
       addLog(
@@ -759,6 +783,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const patch: Record<string, any> = {
       name: updates.name,
       area: updates.area,
+      location: updates.area,
       address: updates.address,
       phone: updates.phone,
       cuisine: updates.cuisine,
@@ -813,6 +838,11 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const deleteMenuItem = (restaurantId: string, itemId: string) => {
     deleteMenuItemFromStore(restaurantId, itemId);
     addLog('Deleted Menu Item', 'Restaurant', restaurantId, itemId, 'Dish removed');
+  };
+
+  const clearMenu = (restaurantId: string) => {
+    const n = clearMenuInStore(restaurantId);
+    if (n) addLog('Cleared Menu', 'Restaurant', restaurantId, 'Menu', `${n} dishes removed`);
   };
 
   const getRestaurantMenu = (restaurantId: string): MenuItem[] => {
@@ -1359,10 +1389,15 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const allCustomers = useMemo<AdminCustomer[]>(() => {
     const fmt = (ms?: number) =>
       ms ? new Date(ms).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Unknown';
+    // New orders carry no phone number (it is private), so totals are matched by the customer's account id.
+    // Older orders that still have a number on them are matched by phone. Each order counts once.
     const stats = new Map<string, { count: number; spend: number }>();
     orders.forEach(o => {
-      const k = normalizePhone(o.customer?.phone || '');
-      if (!k || o.status === 'CANCELLED') return;
+      if (o.status === 'CANCELLED') return;
+      const cid = o.customer?.id && !String(o.customer.id).startsWith('CUST-') ? 'id:' + o.customer.id : '';
+      const ph = normalizePhone(o.customer?.phone || '');
+      const k = cid || (ph ? 'ph:' + ph : '');
+      if (!k) return;
       const s = stats.get(k) || { count: 0, spend: 0 };
       s.count += 1;
       if (o.status === 'DELIVERED') s.spend += o.total || 0;
@@ -1370,7 +1405,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
     const fromCloud: AdminCustomer[] = cloudCustomers
       .map(u => {
-        const s = stats.get(normalizePhone(u.phone || '')) || { count: 0, spend: 0 };
+        const a = stats.get('id:' + u.id) || { count: 0, spend: 0 };
+        const b = stats.get('ph:' + normalizePhone(u.phone || '')) || { count: 0, spend: 0 };
+        const s = { count: a.count + b.count, spend: a.spend + b.spend };
         return {
           id: u.id,
           name: u.name || 'Customer',
@@ -1486,6 +1523,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         settings,
 
         updateOrderStatus,
+        refundOrder,
         assignRiderToOrder,
         approveRestaurantApplication,
         rejectRestaurantApplication,
@@ -1496,6 +1534,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addMenuItemToRestaurant,
         addMenuItemsBulk,
         mergeMenuSizes,
+        clearMenu,
         updateMenuItem,
         deleteMenuItem,
         getRestaurantMenu,

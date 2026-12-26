@@ -50,7 +50,8 @@ service cloud.firestore {
     function isValidOrder(data) {
       return data.id is string && data.id.size() <= 128
         && data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 150
-        && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 50
+        // the customer's phone is NOT on the order any more (orders/{id}/private/contact); old orders may still have it
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 50))
         && data.total is number && data.total >= 0
         && data.status is string && data.status.size() <= 50;
     }
@@ -295,7 +296,9 @@ service cloud.firestore {
           && d.get('paymentMethod', 'cod') == 'cod'
           && d.get('paymentStatus', 'Pending') == 'Pending'
           // the price-check fields are written ONLY by the order-guard worker, never by a customer
-          && !('priceCheck' in d) && !('priceCheckNote' in d);
+          && !('priceCheck' in d) && !('priceCheckNote' in d)
+          // the restaurant can read the order, so the customer's phone must NOT be on it (it goes to orders/{id}/private/contact)
+          && !('phone' in d) && !('phone' in d.get('deliveryAddress', {}));
       }
 
       // The money on a NEW customer order must add up (the app calculates it, so the database re-checks the sums):
@@ -322,6 +325,9 @@ service cloud.firestore {
       allow create: if request.auth != null && isValidId(orderId) && isValidOrder(request.resource.data)
         && (isOps()
             || (request.resource.data.get('customerId', '') == request.auth.uid
+                // only an account that logged in with a mobile number proved by SMS code can order (the `phone` claim is put in
+                // the login token by push-worker/otp-api.js and can not be set from an app)
+                && request.auth.token.get('phone', '') != ''
                 && isFreshCustomerOrder(request.resource.data)
                 && isHonestCustomerOrder(request.resource.data, orderId)));
       allow update: if isValidId(orderId) && isValidOrder(request.resource.data)
@@ -331,6 +337,36 @@ service cloud.firestore {
             || (isActivePartnerFor(resource.data.restaurantId) && sameOwnerAndTotal())
             || riderClaims()
             || assignedRiderUpdates());
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Customer's phone number (private) ----------
+    // orders/{orderId}/private/contact = { phone, customerId, createdAt }.
+    // Readable ONLY by: admin / staff, the customer who placed the order, and the ACTIVE rider who TOOK the order.
+    // The restaurant's account can NOT read it (restaurants talk to the customer through the order chat).
+    // The customer creates it in the same batch as the order; nobody except admin / staff can change it afterwards.
+    match /orders/{orderId}/private/{docId} {
+      function parentOrder() {
+        return get(/databases/$(database)/documents/orders/$(orderId)).data;
+      }
+      function takingRider() {
+        return request.auth != null
+          && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+          && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.status == 'Active'
+          && parentOrder().get('riderId', '') != ''
+          && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.riderId == parentOrder().get('riderId', '');
+      }
+      allow read: if isValidId(orderId) && docId == 'contact' && request.auth != null
+        && (isOps() || parentOrder().get('customerId', '') == request.auth.uid || takingRider());
+      allow create: if isValidId(orderId) && docId == 'contact' && request.auth != null
+        && (isOps()
+            || (getAfter(/databases/$(database)/documents/orders/$(orderId)).data.get('customerId', '') == request.auth.uid
+                && request.auth.token.get('phone', '') != ''
+                && request.resource.data.keys().hasOnly(['phone', 'customerId', 'createdAt'])
+                && request.resource.data.customerId == request.auth.uid
+                && request.resource.data.phone is string
+                && request.resource.data.phone.size() >= 5 && request.resource.data.phone.size() <= 30));
+      allow update: if isOps();
       allow delete: if isAdmin();
     }
 
@@ -829,12 +865,11 @@ service cloud.firestore {
       allow update: if isOps();
     }
 
-    // Phone -> email index (login by phone). One lookup at a time; no listing.
+    // Mobile number -> account lock (ONE NUMBER = ONE ACCOUNT). Written ONLY by push-worker/otp-api.js after the SMS code was right
+    // (the Admin SDK bypasses rules). Nobody can read or write it from an app: it used to be open, so anybody could claim somebody
+    // else's number and look up an e-mail by phone number.
     match /phones/{phone} {
-      allow get: if true;
-      allow list: if false;
-      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow read, write: if false;
     }
 
     // ---------- Push notifications (FCM) ----------

@@ -671,6 +671,25 @@ export function deleteMenuItemFromStore(restaurantId: string, itemId: string): b
 }
 
 /**
+ * Remove every dish of one restaurant (and sync to Firestore)
+ */
+export function clearMenuInStore(restaurantId: string): number {
+  const restaurants = getStoredRestaurants();
+  const rest = restaurants.find(r => r.id === restaurantId || r.slug === restaurantId);
+  if (!rest || !rest.menu?.length) return 0;
+
+  const removed = rest.menu.length;
+  rest.menu = [];
+  rest.popularDishes = [];
+  saveStoredRestaurants(restaurants);
+  saveRestaurantToFirestore(rest).catch(err => {
+    console.warn('Could not sync cleared menu to Firestore:', err);
+    window.alert('The menu could not be removed on the server. Check your connection and try again.');
+  });
+  return removed;
+}
+
+/**
  * Clear all restaurants
  */
 export function clearAllRestaurantsFromStore(): void {

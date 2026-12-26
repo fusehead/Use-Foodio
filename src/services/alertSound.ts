@@ -109,10 +109,11 @@ export function playAlert(kind: AlertKind): void {
 }
 
 /** Rings now and every `intervalMs` while `active` is true; stops the moment it becomes false. */
-export function useRepeatingAlert(active: boolean, kind: AlertKind, role: SoundRole, intervalMs = 6000): void {
+export function useRepeatingAlert(active: boolean, kind: AlertKind, role: SoundRole, intervalMs = 6000, canRing?: () => boolean): void {
   useEffect(() => {
     if (!active) return;
     const ring = () => {
+      if (canRing && !canRing()) return; // e.g. a request nobody took for a long time: stop ringing, keep it silent in the list
       if (isSoundOn(role)) playAlert(kind);
     };
     ring();

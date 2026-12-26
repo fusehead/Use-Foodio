@@ -5,6 +5,7 @@ import { AdminLayout } from '../../components/admin/AdminLayout';
 import { AdminKpiCard } from '../../components/admin/AdminKpiCard';
 import { AdminStatusBadge } from '../../components/admin/AdminStatusBadge';
 import { computeAdminStats } from '../../services/adminStats';
+import { useRiderPayByOrder } from '../../services/riderEarnings';
 import { useRateResolver } from '../../context/useRateResolver';
 import {
   ShoppingBag,
@@ -60,9 +61,10 @@ export const AdminDashboardPage: React.FC = () => {
   const recentOrders = orders.slice(0, 7);
 
   // Everything below is computed from REAL orders in Firestore
+  const riderPay = useRiderPayByOrder();
   const stats = useMemo(
-    () => computeAdminStats(orders, rateFor),
-    [orders, rateFor]
+    () => computeAdminStats(orders, rateFor, 7, riderPay),
+    [orders, rateFor, riderPay]
   );
   const maxDayOrders = Math.max(1, ...stats.orderDays.map(d => d.total));
   const maxDayGross = Math.max(1, ...stats.revenueDays.map(d => d.gross));

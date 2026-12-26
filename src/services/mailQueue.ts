@@ -53,12 +53,13 @@ export interface RestaurantWelcomeMail {
 
 /** Queue the "Welcome to Foodio" e-mail with the restaurant's login details. Returns the queue document id. */
 export async function queueRestaurantWelcomeEmail(m: RestaurantWelcomeMail): Promise<string> {
-  if (!isValidEmail(m.to)) throw new Error('This restaurant has no valid e-mail address.');
+  if (!isValidEmail(m.to) && !m.phone) throw new Error('This restaurant has no e-mail address or phone number.');
   const id = `welcome-rest-${m.restaurantId}-${Date.now()}`;
   await setDoc(doc(db, MAIL_QUEUE_COLLECTION, id), {
     type: 'restaurant-welcome',
     status: 'pending',
-    to: m.to.trim(),
+    to: isValidEmail(m.to) ? m.to.trim() : '',
+    sendSms: true, // mail-worker.js also texts the login to the phone number
     name: String(m.name || '').slice(0, 100),
     restaurantName: String(m.restaurantName || '').slice(0, 100),
     restaurantId: m.restaurantId,

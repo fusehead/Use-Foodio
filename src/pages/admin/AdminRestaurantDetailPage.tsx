@@ -4,6 +4,8 @@ import { useAdmin } from '../../context/AdminContext';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { AdminStatusBadge } from '../../components/admin/AdminStatusBadge';
 import { ConfirmModal, RejectReasonModal } from '../../components/admin/AdminModals';
+import { CommercialEditor } from '../../components/admin/CommercialEditor';
+import { MerchantContactEditor } from '../../components/admin/MerchantContactEditor';
 import { AddMenuItemModal } from '../../components/admin/AddMenuItemModal';
 import { ImportMenuCsvModal } from '../../components/admin/ImportMenuCsvModal';
 import { MenuItem } from '../../types';
@@ -39,6 +41,7 @@ export const AdminRestaurantDetailPage: React.FC = () => {
     deleteRestaurant,
     updateRestaurant,
     mergeMenuSizes,
+    clearMenu,
   } = useAdmin();
   const [sizeMsg, setSizeMsg] = useState('');
   const [logoMsg, setLogoMsg] = useState('');
@@ -93,6 +96,7 @@ export const AdminRestaurantDetailPage: React.FC = () => {
   const [menuModalOpen, setMenuModalOpen] = useState(false);
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
+  const [clearMenuOpen, setClearMenuOpen] = useState(false);
   const [deleteItemTarget, setDeleteItemTarget] = useState<MenuItem | null>(null);
 
   if (!restaurant) {
@@ -256,17 +260,10 @@ export const AdminRestaurantDetailPage: React.FC = () => {
             </h2>
 
             <div className="space-y-3 text-xs">
-              <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
-                <span className="text-neutral-500">Owner Name:</span>
-                <span className="text-white font-bold">{restaurant.ownerName}</span>
-              </div>
+              <MerchantContactEditor restaurantId={restaurant.id} />
               <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
                 <span className="text-neutral-500">Contact Phone:</span>
                 <span className="text-white font-mono font-bold">{restaurant.phone}</span>
-              </div>
-              <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
-                <span className="text-neutral-500">Email Address:</span>
-                <span className="text-white font-mono">{restaurant.email}</span>
               </div>
               <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
                 <span className="text-neutral-500">Opening Hours:</span>
@@ -283,18 +280,7 @@ export const AdminRestaurantDetailPage: React.FC = () => {
             </h2>
 
             <div className="space-y-3 text-xs">
-              <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
-                <span className="text-neutral-500">Platform Commission Rate:</span>
-                <span className="text-emerald-400 font-black">{restaurant.commissionRate}%</span>
-              </div>
-              <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
-                <span className="text-neutral-500">Settlement Method:</span>
-                <span className="text-white font-bold">{restaurant.payoutMethod}</span>
-              </div>
-              <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
-                <span className="text-neutral-500">Registered Account:</span>
-                <span className="text-white font-mono">{restaurant.payoutAccount}</span>
-              </div>
+              <CommercialEditor restaurantId={restaurant.id} />
               <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between">
                 <span className="text-neutral-500">Onboarding Date:</span>
                 <span className="text-white">{restaurant.joinedDate}</span>
@@ -356,6 +342,15 @@ export const AdminRestaurantDetailPage: React.FC = () => {
                 <Plus className="w-4 h-4" />
                 <span>Add Dish / Menu Item</span>
               </button>
+              {menuItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setClearMenuOpen(true)}
+                  className="px-4 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 rounded-xl text-xs font-extrabold border border-rose-500/30 cursor-pointer"
+                >
+                  Remove all dishes
+                </button>
+              )}
             </div>
           </div>
 
@@ -495,6 +490,19 @@ export const AdminRestaurantDetailPage: React.FC = () => {
         confirmVariant="danger"
         onConfirm={handleDeleteItemConfirm}
         onCancel={() => setDeleteItemTarget(null)}
+      />
+
+      <ConfirmModal
+        isOpen={clearMenuOpen}
+        title="Remove the whole menu"
+        message={`All ${menuItems.length} dishes of ${restaurant.name} will be permanently removed. This cannot be undone.`}
+        confirmLabel="Yes, Remove All"
+        confirmVariant="danger"
+        onConfirm={() => {
+          clearMenu(restaurant.id);
+          setClearMenuOpen(false);
+        }}
+        onCancel={() => setClearMenuOpen(false)}
       />
 
       {/* Delete Restaurant Modal */}

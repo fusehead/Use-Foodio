@@ -149,6 +149,8 @@ export interface User {
   dateOfBirth?: string;
   gender?: 'male' | 'female' | 'other' | 'prefer_not_to_say';
   preferences: UserPreferences;
+  /** true when the mobile number was proved by SMS code (needed to place an order). Worked out from the login token, never stored. */
+  phoneVerified?: boolean;
 }
 
 export interface Address {

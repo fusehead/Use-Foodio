@@ -22,6 +22,8 @@ interface Props {
   defaultHolderName?: string;
   defaultPhone?: string;
   onSubmit: (input: PayoutInput) => Promise<void>;
+  /** When set, payouts are closed and this text tells the person why (e.g. cash still to be handed over to Foodio). */
+  blockedReason?: string;
 }
 
 const T = {
@@ -74,6 +76,7 @@ export const PayoutPanel: React.FC<Props> = ({
   defaultHolderName = '',
   defaultPhone = '',
   onSubmit,
+  blockedReason,
 }) => {
   const t = T[theme];
   const [open, setOpen] = useState(false);
@@ -127,6 +130,7 @@ export const PayoutPanel: React.FC<Props> = ({
         ? { mfsProvider, walletKind, walletNumber }
         : { bankName, branchName, accountNumber, routingNumber }),
     };
+    if (blockedReason) return setError(blockedReason);
     const problem = validatePayoutInput(input);
     if (problem) return setError(problem);
     if (input.amount > summary.available) return setError('Amount is more than your available balance.');
@@ -157,13 +161,17 @@ export const PayoutPanel: React.FC<Props> = ({
         <button
           type="button"
           onClick={openForm}
-          disabled={summary.available < MIN_PAYOUT}
+          disabled={summary.available < MIN_PAYOUT || !!blockedReason}
           className="px-4 py-2.5 rounded-xl bg-[#FF3B14] hover:bg-[#e63412] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-md shadow-[#FF3B14]/20 self-start"
         >
           <Wallet className="w-4 h-4" />
           Request Payout
         </button>
       </div>
+
+      {blockedReason && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-bold text-amber-800">{blockedReason}</div>
+      )}
 
       <div className="grid grid-cols-3 gap-3">
         <div className={`${t.sub} rounded-2xl p-3`}>

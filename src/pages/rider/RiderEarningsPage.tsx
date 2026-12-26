@@ -129,6 +129,11 @@ export const RiderEarningsPage: React.FC = () => {
           defaultHolderName={profile.name}
           defaultPhone={profile.phone}
           onSubmit={requestPayout}
+          blockedReason={
+            cash && cash.inHand > 0
+              ? `You are still holding ৳${cash.inHand.toLocaleString()} of cash-on-delivery money that belongs to Foodio. Please hand it over first; payout requests open again as soon as Foodio records your handover.`
+              : undefined
+          }
         />
 
         {/* 7-DAY DAILY EARNINGS CHART */}

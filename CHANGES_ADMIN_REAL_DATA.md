@@ -244,3 +244,47 @@ Problem: on a cash-on-delivery order the RIDER collects the customer's money, bu
 
 ## Not part of this
 - The rider's EARNING (delivery pay) is not netted against the cash he holds: both are shown separately (Settlements = what Foodio owes him, Rider Cash = what he owes Foodio). If you let riders keep their pay out of the cash, record the net amount received.
+
+---
+# Batch 14: Refund now really records a refund
+
+Problem: "Refund" in Admin -> Payments only CANCELLED the order. It never marked the payment as refunded, so the status did not change and "Total Refunds" stayed 0.
+(And since Batch 11 the button was hidden for cash-on-delivery orders.)
+
+- "Refund" button shows on every **Paid** line (delivered cash-on-delivery too: a customer complaint is refunded by hand).
+- Dialog: amount (full or partial, never above the order total), reason (wrong item / quality / late / ...), how the money was returned (Cash / bKash / Nagad / Rocket / Bank / Credit on next order) and the transaction reference (required for mobile money / bank).
+- Saved on the order in Firestore: `paymentStatus = Refunded`, `refundAmount`, `refundMethod`, `refundReason`, `refundReference`, `refundedAt`, `refundedBy`. The order is NOT cancelled (a delivered order stays delivered). Also written to the Activity Log. A refunded order can not be refunded twice.
+- Payments: status "Refunded" with "৳X via method", "Total Refunds" = the refunded amounts. Order details page shows the refund (amount, method, reason, who, when). Orders list badge = Refunded.
+- This only RECORDS a refund: no payment gateway is connected, so send the money yourself first, then confirm.
+- Refunds are NOT subtracted from restaurant settlements, rider pay or Platform Revenue (who bears the cost is your decision). Say so and I can add "refund borne by restaurant / Foodio".
+- No rules change needed (admin / staff can already update orders).
+
+---
+# Batch 15: mobile-number login (SMS code). ONE MOBILE NUMBER = ONE ACCOUNT
+
+Problem: the number typed at sign-up was never verified (anybody could use anybody's number), and the `phones` lock could be written by any signed-in user.
+
+## How it works now
+- Customer site / app: ONE screen "Log in or sign up": mobile number -> 6-digit SMS code -> (new number only) his name -> in. **Google sign-in stays** (see below). E-mail/password sign-up is gone from the screen; `/register` now redirects to `/login`.
+- `push-worker/otp-api.js` (new server, pm2 name `foodio-otp`, 127.0.0.1:3100, nginx forwards `/api/otp/`): sends and checks the codes, then gives the app a login token.
+  - Code: 6 digits, valid 5 minutes, works once, stored only as a hash. 5 wrong tries lock it. A new code only every 60 s and 5 per hour per number; per-IP limits; a daily SMS cap (3000, `OTP_DAILY_CAP`) protects your SMS bill.
+  - The number is locked to its account in `phones/{01XXXXXXXXX}` AND on the Firebase Auth user (its phone number is unique there). A number that already has an account logs into THAT account; it can never get a second one.
+  - The login token carries the verified number (claim `phone`).
+- SMS gateway = Admin -> Integrations -> SMS (Greenweb / BulkSMSBD / SSL Wireless / AlphaSMS / custom). Switch it ACTIVE. Test it from the VPS: `node otp-api.js --test 01XXXXXXXXX`.
+  (The provider requests follow each provider's public API as I know it; the first test SMS confirms them. If one is refused, send me the gateway's error line.)
+- Rules: `phones` can no longer be read or written from an app. A customer ORDER can only be created by an account whose login token has the verified `phone` claim (so nobody can skip the SMS step by calling Firebase directly).
+- Profile page: the login number is read-only; e-mail is optional.
+
+## Things to know
+- Existing test customers (e-mail / Google) can not place orders until they log in with their number (a number already linked to an old account logs into it). Pre-launch: simplest is to let everybody sign up again and delete the old test customers.
+- Needs: nginx `location /api/otp/` (in deploy/nginx-foodio.conf), `pm2 start ecosystem.config.cjs --only foodio-otp`, publish firestore.rules, rebuild the customer APK. Node 18+ on the VPS (it uses the built-in fetch).
+- It stops one number from having two accounts; it can not stop someone buying another SIM.
+
+
+## Batch 15b: Google login stays, but the number must be verified before the first order
+- Login screen: "Continue with Google" is back under the mobile-number box.
+- A Google account has no verified number yet. When it presses **Place Order** a window opens: "Verify your mobile number" -> number -> SMS code. When the code is right the order is placed at once (he does not press the button again). Checkout also shows a note beforehand. Profile page: "Not verified yet - Verify now".
+- The number is then locked to that Google account (one number = one account). If the number already belongs to ANOTHER account, he is told "This number already has a Foodio account. Log in with your mobile number to use it, or enter a different number." (Merging two accounts is not built.)
+- Server: `POST /api/otp/send-link` and `/api/otp/link` (need the person's Firebase login in the `Authorization` header). The verified number is saved on his login (claim `phone`), so the database rules allow the order; nobody can fake it from the app.
+- A number saved earlier but never verified (old sign-up) does not count as taken: whoever proves the number now gets it.
+- Also: the profile's made-up default birthday (15 May 1998) is gone.

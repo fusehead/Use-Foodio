@@ -154,7 +154,7 @@ export async function runCleanup(plan: CleanupPlan, onProgress: (text: string) =
   onProgress('Removing chat messages...');
   const chatRefs: ReturnType<typeof doc>[] = [];
   for (const o of plan.orders) {
-    for (const thread of ['messages', 'restaurantChat']) {
+    for (const thread of ['messages', 'restaurantChat', 'private']) {
       const snap = await getDocs(collection(db, 'orders', o._docId, thread));
       snap.docs.forEach(d => chatRefs.push(d.ref));
     }

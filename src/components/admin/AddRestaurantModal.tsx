@@ -1,9 +1,12 @@
 import React, { useState, useRef } from 'react';
 import { useAdmin } from '../../context/AdminContext';
+import { isValidEmail } from '../../services/mailQueue';
+import { normalizePhone } from '../../services/customerAuth';
 import { usePlatformPublic } from '../../services/platformStore';
 import { PRESET_RESTAURANT_IMAGES } from '../../services/restaurantStorage';
 import { CURATED_FOOD_GALLERY, compressImageFile } from '../../utils/imageUpload';
 import { MenuItem } from '../../types';
+import { LAUNCH_DISTRICTS } from '../../data/bangladeshLocations';
 import { DistrictOptions } from '../common/DistrictOptions';
 import {
   X,
@@ -58,7 +61,7 @@ interface DraftDish {
 }
 
 export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({ isOpen, onClose, onSuccess }) => {
-  const { addRestaurant, settings } = useAdmin();
+  const { addRestaurant, settings, restaurants } = useAdmin();
   const platform = usePlatformPublic();
 
   // Restaurant details state
@@ -66,7 +69,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({ isOpen, 
   const [ownerName, setOwnerName] = useState('');
   const [phone, setPhone] = useState('+880 1');
   const [email, setEmail] = useState('');
-  const [area, setArea] = useState('Dhaka');
+  const [area, setArea] = useState(LAUNCH_DISTRICTS[0]);
   const [address, setAddress] = useState('');
   const [selectedCuisines, setSelectedCuisines] = useState<string[]>(['Burgers', 'Fast Food']);
   const [customCuisine, setCustomCuisine] = useState('');
@@ -176,8 +179,17 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({ isOpen, 
       setError('Please provide a restaurant name.');
       return;
     }
-    if (!phone.trim() || phone.trim().length < 9) {
-      setError('Please enter a valid merchant phone number.');
+    const mobile = normalizePhone(phone);
+    if (!/^01[3-9]\d{8}$/.test(mobile)) {
+      setError('Please enter a valid Bangladeshi mobile number (01XXXXXXXXX). The login is sent to it by SMS.');
+      return;
+    }
+    if (restaurants.some(r => normalizePhone(r.phone || '') === mobile)) {
+      setError('Another restaurant already uses this phone number. The phone is the login, so it must be unique.');
+      return;
+    }
+    if (email.trim() && !isValidEmail(email)) {
+      setError('This e-mail address is not valid. Correct it, or leave it empty to send the login by SMS only.');
       return;
     }
     if (!address.trim()) {
@@ -348,6 +360,20 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({ isOpen, 
                   placeholder="e.g. Rafiqul Islam"
                   value={ownerName}
                   onChange={e => setOwnerName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-white text-xs placeholder-neutral-500 focus:outline-none focus:border-[#FF3B14]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-neutral-300 mb-1.5">
+                  E-mail (optional)
+                </label>
+                <input
+                  type="email"
+                  placeholder="e.g. owner@gmail.com"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  
                   className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-white text-xs placeholder-neutral-500 focus:outline-none focus:border-[#FF3B14]"
                 />
               </div>
