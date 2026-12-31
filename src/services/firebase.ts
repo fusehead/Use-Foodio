@@ -331,7 +331,16 @@ export async function updateOrderStatusInFirestore(
     const payload: any = { status };
     if (timelineUpdate) payload.timeline = timelineUpdate;
     if (riderInfo) payload.rider = riderInfo;
+    // A cancel must reach the restaurant and riders too, or their alarms keep ringing.
+    if (status === 'CANCELLED') {
+      payload.restaurantStatus = 'cancelled';
+      payload.deliveryStatus = 'NONE';
+    }
     await setDoc(docRef, payload, { merge: true });
+    if (status === 'CANCELLED' || status === 'DELIVERED') {
+      // take the job off the riders' list (there is none if the restaurant never accepted)
+      await updateDoc(doc(db, 'dispatch', orderId), { open: false, updatedAt: Date.now() }).catch(() => {});
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${ORDERS_COLLECTION}/${orderId}`);
   }

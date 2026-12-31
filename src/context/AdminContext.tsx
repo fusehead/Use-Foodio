@@ -366,9 +366,20 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       clearInterval(t);
     };
   }, [isAdminAuthenticated]);
+  // Jobs left open by orders cancelled before this fix: close them, so riders' phones stop ringing.
+  useEffect(() => {
+    const over = waitingJobs.filter(j => orders.some(o => o.id === j.id && (o.status === 'CANCELLED' || o.status === 'DELIVERED')));
+    if (!over.length) return;
+    Promise.all([import('firebase/firestore'), import('../services/firebase')]).then(([{ doc, updateDoc }, { db }]) =>
+      over.forEach(j => updateDoc(doc(db, 'dispatch', j.id as string), { open: false, updatedAt: Date.now() }).catch(() => {}))
+    );
+  }, [waitingJobs, orders]);
+
   const stuckOrders: StuckOrder[] = useMemo(
     () =>
       waitingJobs
+        // a finished or cancelled order is not waiting for anybody
+        .filter(j => !orders.some(o => o.id === j.id && (o.status === 'CANCELLED' || o.status === 'DELIVERED')))
         .map(j => {
           const since = waitingSinceOf(j);
           return {
@@ -381,7 +392,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         })
         .filter(o => o.waitingMinutes >= ADMIN_ALERT_AFTER_MIN)
         .sort((a, b) => b.waitingMinutes - a.waitingMinutes),
-    [waitingJobs, clockNow]
+    [waitingJobs, clockNow, orders]
   );
 
   useEffect(() => {
@@ -918,19 +929,17 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }).then(async ({ created }) => {
       // Welcome e-mail with the Rider ID + one-time password (sent by push-worker/mail-worker.js on the VPS).
       // Only when a NEW login was created: for an existing account the password above was not applied.
-      let mailNote = 'No e-mail was sent (this application has no e-mail address).';
+      let mailNote = 'This rider already had a login, so the password above was not changed and nothing was sent.';
       const riderEmail = (app.email || '').trim();
-      if (created && isValidEmail(riderEmail)) {
+      if (created) {
         try {
           await queueRiderWelcomeEmail({ to: riderEmail, name: newRider.name, riderId: newRider.id, phone: newRider.phone, password: tempPassword });
-          mailNote = `A welcome e-mail with the login details is being sent to ${riderEmail}.`;
-          addLog('Welcome e-mail queued', 'Rider', newRider.id, newRider.name, `Welcome e-mail with Rider ID and login queued for ${riderEmail}.`);
+          mailNote = `The login details are being sent by SMS${isValidEmail(riderEmail) ? ` and e-mail (${riderEmail})` : ''}.`;
+          addLog('Welcome message queued', 'Rider', newRider.id, newRider.name, 'Login details queued for SMS / e-mail.');
         } catch (mailErr) {
-          console.warn('Could not queue the welcome e-mail:', mailErr);
-          mailNote = 'The welcome e-mail could NOT be queued. Please give the details to the rider yourself.';
+          console.warn('Could not queue the welcome message:', mailErr);
+          mailNote = 'The welcome message could NOT be queued. Please give the details to the rider yourself.';
         }
-      } else if (!created) {
-        mailNote = 'This rider already had a login, so the password above was not changed and no e-mail was sent.';
       }
       window.alert(`Rider login created for ${newRider.name}.\n\nRider ID: ${newRider.id}\nLogin: ${newRider.phone}\nPassword: ${tempPassword}\n\n${mailNote}\nThis is a ONE-TIME password: the rider is asked to set their own new password at the first sign-in. It is not shown again.`);
     }).catch(err => {

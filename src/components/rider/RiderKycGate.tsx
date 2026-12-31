@@ -99,12 +99,17 @@ export const RiderKycGate: React.FC = () => {
     setSaving(true);
     try {
       if (avatar !== profile.avatar) await setOwnAvatar(avatar);
-      await submitKyc({
+      // never spin for ever: on a dead or very slow connection say so after 45 seconds
+      const sending = submitKyc({
         nidImage: nid,
         nidBackImage: nidBack,
         licenseImage: needsLicense ? license : '',
         drivingLicenseNumber: needsLicense ? licenseNo : '',
       });
+      await Promise.race([
+        sending,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('the server did not answer. Check the internet and try again.')), 45000)),
+      ]);
     } catch (err: any) {
       setError(err?.message ? `Could not upload: ${err.message}` : 'Could not upload. Check your internet and try again.');
     } finally {

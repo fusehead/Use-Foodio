@@ -348,7 +348,8 @@ export function docToRestaurantOrder(d: any): RestaurantOrder {
     deliveryFee: d.deliveryFee || 0,
     total: d.total || 0,
     paymentMethod: d.paymentMethod === 'cod' ? 'cod' : 'online',
-    status: (d.restaurantStatus || 'new') as RestaurantOrder['status'],
+    // orders the admin cancelled earlier still say "new" here: show them as cancelled so the alarm stops
+    status: (d.status === 'CANCELLED' ? 'cancelled' : d.restaurantStatus || 'new') as RestaurantOrder['status'],
     createdAt: d.createdAt || 'Just now',
     createdAtMs: typeof d.createdAtMs === 'number' ? d.createdAtMs : undefined,
     estimatedDeliveryTime: '25-35 min',

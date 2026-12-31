@@ -27,12 +27,13 @@ export function isValidEmail(v: string | undefined | null): boolean {
 
 /** Queue the "Welcome to Foodio" e-mail with the rider's login details. Returns the queue document id. */
 export async function queueRiderWelcomeEmail(m: RiderWelcomeMail): Promise<string> {
-  if (!isValidEmail(m.to)) throw new Error('This rider has no valid e-mail address.');
+  if (!isValidEmail(m.to) && !m.phone) throw new Error('This rider has no e-mail address or phone number.');
   const id = `welcome-${m.riderId}-${Date.now()}`;
   await setDoc(doc(db, MAIL_QUEUE_COLLECTION, id), {
     type: 'rider-welcome',
     status: 'pending',
-    to: m.to.trim(),
+    to: isValidEmail(m.to) ? m.to.trim() : '',
+    sendSms: true,
     name: String(m.name || '').slice(0, 100),
     riderId: m.riderId,
     phone: m.phone,

@@ -24,3 +24,7 @@ export function restaurantSms(m, portal) {
   const name = /^[\x20-\x7E]+$/.test(m.restaurantName || '') ? m.restaurantName.slice(0, 30) : 'Your restaurant';
   return `Welcome onboard Foodio! ${name} is now our partner. Login: ${portal} Phone: ${m.phone} One-time password: ${m.password} Change it after first login.`;
 }
+
+export function riderSms(m, portal) {
+  return `Welcome to Foodio! You are now a rider. Login: ${portal} Phone: ${m.phone} One-time password: ${m.password} Change it after first login.`;
+}

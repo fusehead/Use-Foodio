@@ -21,7 +21,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { randomInt } from 'node:crypto';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import nodemailer from 'nodemailer';
-import { sendSms, restaurantSms } from './sms.js';
+import { sendSms, restaurantSms, riderSms } from './sms.js';
 
 const keyPath = process.env.SERVICE_ACCOUNT || new URL('./serviceAccountKey.json', import.meta.url);
 initializeApp({ credential: cert(JSON.parse(readFileSync(keyPath, 'utf8'))) });
@@ -138,7 +138,7 @@ async function handle(ref, m) {
         return transport.sendMail({ from: process.env.MAIL_FROM, to: m.to, subject, text, html });
       });
     }
-    if (m.type === 'restaurant-welcome' && m.sendSms) await attempt('sms', () => sendSms(db, m.phone, restaurantSms(m, PARTNER_PORTAL)));
+    if (m.sendSms) await attempt('sms', () => sendSms(db, m.phone, m.type === 'rider-welcome' ? riderSms(m, PORTAL) : restaurantSms(m, PARTNER_PORTAL)));
   }
   // Either way the password is erased from the database; the admin was shown it once and can reset it.
   await ref
