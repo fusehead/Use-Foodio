@@ -1,3 +1,4 @@
+import { realOffers } from '../services/realOffers';
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePinTop } from '../services/featured';
 import { Link, useNavigate } from 'react-router-dom';
@@ -36,9 +37,9 @@ const BigCard: React.FC<{ r: Restaurant }> = ({ r }) => (
       <span className="absolute left-2.5 bottom-2.5 px-2 py-1 rounded-full bg-white/95 text-[11px] font-bold text-neutral-800 flex items-center gap-1">
         <Clock className="w-3 h-3 text-[#FF3B14]" /> {r.deliveryTime}
       </span>
-      {r.offers && r.offers[0] && (
+      {realOffers(r.offers)[0] && (
         <span className="absolute right-2.5 top-2.5 px-2 py-1 rounded-full bg-[#FF3B14] text-white text-[10px] font-extrabold max-w-[8rem] truncate">
-          {r.offers[0]}
+          {realOffers(r.offers)[0]}
         </span>
       )}
     </div>
@@ -78,9 +79,9 @@ const RowCard: React.FC<{ r: Restaurant }> = ({ r }) => (
         <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-[#FF3B14]" />{r.deliveryTime}</span>
         <span className="flex items-center gap-1"><Bike className="w-3.5 h-3.5 text-[#FF3B14]" />{r.deliveryFee === 0 ? 'Free' : r.deliveryFeeFormatted}</span>
       </div>
-      {r.offers && r.offers[0] && (
+      {realOffers(r.offers)[0] && (
         <span className="inline-block mt-1.5 px-2 py-0.5 rounded-md bg-orange-50 text-[#FF3B14] text-[10px] font-extrabold">
-          {r.offers[0]}
+          {realOffers(r.offers)[0]}
         </span>
       )}
     </div>

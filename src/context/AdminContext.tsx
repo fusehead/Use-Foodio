@@ -1006,7 +1006,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     endDate: o.endDate,
     status: o.status,
     usageLimit: o.usageLimit,
-    listed: true,
+    listed: o.listed !== false,
   });
   const pushOffer = (o: AdminOffer, _warn = true) => {
     publishOffer(toPromoDef(o)).catch(err => {

@@ -355,6 +355,7 @@ export interface AdminOffer {
   usageCount: number;
   usageLimit: number;
   status: 'Active' | 'Scheduled' | 'Paused' | 'Expired';
+  listed?: boolean; // shown on the customers' Offers screen
 }
 
 export interface AdminCategory {

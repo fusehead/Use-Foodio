@@ -1,3 +1,4 @@
+import { realOffers } from '../services/realOffers';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { FoodioAPI } from '../services/api';
@@ -60,6 +61,8 @@ export const RestaurantDetailPage: React.FC = () => {
       window.removeEventListener('foodio_restaurants_updated', refresh);
     };
   }, [id]);
+
+  const isSpecial = (item: MenuItem) => item.available !== false && !!item.originalPrice && item.originalPrice > item.price;
 
   // Extract menu categories
   const menuCategories = useMemo(() => {
@@ -249,12 +252,12 @@ export const RestaurantDetailPage: React.FC = () => {
           </div>
 
           {/* Restaurant Offers Strip */}
-          {restaurant.offers && restaurant.offers.length > 0 && (
+          {realOffers(restaurant.offers).length > 0 && (
             <div className="p-4 bg-orange-50/70 border-t border-orange-100 flex flex-wrap items-center gap-3 text-xs text-neutral-800">
               <span className="font-bold text-[#FF3B14] flex items-center gap-1 shrink-0">
                 <Tag className="w-4 h-4" /> Available Offers:
               </span>
-              {restaurant.offers.map((offer, idx) => (
+              {realOffers(restaurant.offers).map((offer, idx) => (
                 <span
                   key={idx}
                   className="bg-white border border-orange-200/80 px-2.5 py-1 rounded-lg text-neutral-700 font-medium"
@@ -312,6 +315,24 @@ export const RestaurantDetailPage: React.FC = () => {
                   ? `${restaurant.nextOpenText} (Bangladesh time). You can look at the menu now and order once it opens.`
                   : 'You can look at the menu, and ordering opens again as soon as the restaurant is back.'}
               </div>
+            )}
+
+            {/* Dishes the restaurant has put on offer (a discount price) always come first */}
+            {selectedCategory === 'All' && menuSearch === '' && restaurant.menu.some(isSpecial) && (
+              <section className="mb-6 rounded-3xl bg-orange-50 border border-orange-100 p-4 sm:p-5">
+                <h2 className="text-lg font-black text-neutral-900 mb-3">🔥 Special Offers</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {restaurant.menu.filter(isSpecial).map(item => (
+                    <MenuItemCard
+                      key={`special-${item.id}`}
+                      item={item}
+                      onQuickView={setQuickViewItem}
+                      restaurantDeliveryFee={restaurant.deliveryFee}
+                      closed={!restaurant.isOpen}
+                    />
+                  ))}
+                </div>
+              </section>
             )}
 
             {/* Menu Item Cards Grid */}

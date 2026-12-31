@@ -311,7 +311,7 @@ export function subscribeAdminOffers(onData: (rows: AdminOffer[]) => void): Unsu
       onData(
         snap.docs
           .map(d => ({ ...(d.data() as any), _id: d.id }))
-          .filter(x => x.listed === true)
+          .filter(x => !String(x._id).startsWith('DASH-')) // hidden codes stay visible to the admin
           .map(
             x =>
               ({
@@ -329,6 +329,7 @@ export function subscribeAdminOffers(onData: (rows: AdminOffer[]) => void): Unsu
                 usageCount: 0,
                 usageLimit: Number(x.usageLimit) || 0,
                 status: x.status,
+                listed: x.listed !== false,
               }) as AdminOffer
           )
           .sort((a, b) => (a.startDate < b.startDate ? 1 : -1))

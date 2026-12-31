@@ -477,8 +477,11 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Auth methods
   // Fill the portal with the restaurant that belongs to this partner account
+  const passwordChosenRef = useRef(''); // account that chose its own password in this session
   const applyMerchantProfile = (merchant: MerchantProfile) => {
-    setMustChangePassword(!!merchant.mustChangePassword);
+    // The profile kept by the session listener is from sign-in time, and is applied again on every catalog update:
+    // once this account has chosen its own password, that old copy must not ask for it again.
+    setMustChangePassword(!!merchant.mustChangePassword && passwordChosenRef.current !== merchant.uid);
     // Load their restaurant profile
     const stored = getStoredRestaurants();
     const targetRest = stored.find(r => r.id === merchant.restaurantId);
@@ -544,6 +547,7 @@ export const PartnerProvider: React.FC<{ children: React.ReactNode }> = ({
       throw new Error(portalErrorMessage(e));
     }
     signInPasswordRef.current = '';
+    passwordChosenRef.current = auth.currentUser?.uid || '';
     setMustChangePassword(false);
   };
 

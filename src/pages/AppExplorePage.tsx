@@ -1,3 +1,4 @@
+import { realOffers } from '../services/realOffers';
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePinTop } from '../services/featured';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -75,9 +76,9 @@ export const ExploreRow: React.FC<RowProps> = ({ r, distanceKm, approx }) => {
               {formatDistance(distanceKm)}
             </span>
           )}
-          {r.offers && r.offers[0] && (
+          {realOffers(r.offers)[0] && (
             <span className="px-2 py-0.5 rounded-md bg-orange-50 text-[#FF3B14] text-[10px] font-extrabold truncate max-w-[10rem]">
-              {r.offers[0]}
+              {realOffers(r.offers)[0]}
             </span>
           )}
         </div>

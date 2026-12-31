@@ -1,5 +1,6 @@
 import { randomPassword } from '../../services/randomPassword';
 import { FixDistricts } from '../../components/admin/FixDistricts';
+import { OpenCloseControl } from '../../components/admin/OpenCloseControl';
 import { FeaturedRestaurants } from '../../components/admin/FeaturedRestaurants';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -105,6 +106,7 @@ export const AdminRestaurantsPage: React.FC = () => {
     <AdminLayout>
       <div className="space-y-6">
         <FixDistricts />
+        <OpenCloseControl />
         <FeaturedRestaurants />
 
         {/* Header */}

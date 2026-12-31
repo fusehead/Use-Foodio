@@ -195,7 +195,7 @@ export function fromAdminRestaurant(ar: AdminRestaurant, menu: MenuItem[] = []):
     priceRange: '৳৳',
     popularDishes: menu.filter(m => m.popular).map(m => m.name),
     categories: Array.from(new Set(['All', ...ar.cuisine, ...menu.map(m => m.category)])),
-    offers: ['10% OFF on first order', 'Free delivery on orders over ৳500'],
+    offers: [],
     openingHours: ar.openingHours || '10:00 AM - 10:30 PM',
     phone: ar.phone,
     about: `${ar.name} is a premier dining partner in ${ar.area}, Bangladesh offering freshly prepared specialties with fast doorstep delivery.`,
@@ -412,7 +412,7 @@ export function addRestaurant(input: {
     priceRange: '৳৳',
     popularDishes: input.menu?.filter(m => m.popular).map(m => m.name) || [],
     categories: Array.from(new Set(['All', ...input.cuisine, ...(input.menu?.map(m => m.category) || [])])),
-    offers: ['10% OFF on first order'],
+    offers: [],
     openingHours: input.openingHours || '10:00 AM - 10:30 PM',
     phone: input.phone,
     about: `${input.name} is now open in ${district}, Bangladesh. Order freshly prepared dishes delivered straight to your home or office.`,
@@ -452,6 +452,9 @@ export function updateRestaurant(id: string, updates: Partial<Restaurant>): Rest
     deliveryFeeFormatted: updates.deliveryFee !== undefined ? `৳${updates.deliveryFee}` : existing.deliveryFeeFormatted,
     minimumOrderFormatted: updates.minimumOrder !== undefined ? `৳${updates.minimumOrder}` : existing.minimumOrderFormatted,
   };
+
+  // the open/closed switch itself changed: keep it, or saving would put the old value back
+  if (updates.isOpen !== undefined) updated.manualOpen = updates.isOpen;
 
   restaurants[idx] = updated;
   saveStoredRestaurants(restaurants);

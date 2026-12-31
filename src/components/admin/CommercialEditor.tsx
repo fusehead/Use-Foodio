@@ -3,6 +3,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import { useAdmin } from '../../context/AdminContext';
 import { isValidRate, saveCommissionRate, subscribeCommissionRate } from '../../services/commissionRates';
+import { getStoredRestaurants, updateRestaurant as updateStoredRestaurant } from '../../services/restaurantStorage';
 import { useMerchantAccount } from './useMerchantAccount';
 
 const METHODS = ['bKash Merchant', 'bKash', 'Nagad', 'Rocket', 'Bank Transfer'];
@@ -19,6 +20,7 @@ export const CommercialEditor: React.FC<{ restaurantId: string }> = ({ restauran
   const [number, setNumber] = useState<string | null>(null);
   // Bank transfer details (null = not edited yet)
   const [bank, setBank] = useState<{ payoutBankName?: string; payoutBranch?: string; payoutHolder?: string }>({});
+  const [min, setMin] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -28,6 +30,7 @@ export const CommercialEditor: React.FC<{ restaurantId: string }> = ({ restauran
     setMethod(null);
     setNumber(null);
     setBank({});
+    setMin(null);
     setMsg('');
     return subscribeCommissionRate(restaurantId, setSaved);
   }, [restaurantId]);
@@ -38,6 +41,16 @@ export const CommercialEditor: React.FC<{ restaurantId: string }> = ({ restauran
 
   const isBank = methodValue === 'Bank Transfer';
   const bankValue = (k: 'payoutBankName' | 'payoutBranch' | 'payoutHolder'): string => bank[k] ?? account?.[k] ?? '';
+
+  const minValue = min ?? String(getStoredRestaurants().find(r => r.id === restaurantId)?.minimumOrder ?? 0);
+  // Saved on its own button, so it does not depend on the bank details being filled in.
+  const saveMin = () => {
+    const amount = Number(minValue);
+    if (minValue.trim() === '' || !(amount >= 0)) return setMsg('Minimum order must be 0 or more.');
+    updateStoredRestaurant(restaurantId, { minimumOrder: amount });
+    setMin(String(amount));
+    setMsg('Minimum order saved.');
+  };
 
   const save = async () => {
     const pct = Number(rateValue);
@@ -66,6 +79,13 @@ export const CommercialEditor: React.FC<{ restaurantId: string }> = ({ restauran
 
   return (
     <div className="space-y-2">
+      <label className={label}>
+        Minimum order (৳)
+        <span className="flex gap-2">
+          <input className={box} type="number" min={0} value={minValue} onChange={e => setMin(e.target.value)} />
+          <button type="button" onClick={saveMin} className="px-4 rounded-xl bg-neutral-800 text-white font-bold">Set</button>
+        </span>
+      </label>
       <label className={label}>
         Platform commission (%)
         <input className={box} type="number" min={0} max={99} step="0.5" value={rateValue} onChange={e => setRate(e.target.value)} />

@@ -1,3 +1,4 @@
+import { realOffers } from '../services/realOffers';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Restaurant } from '../types';
@@ -61,10 +62,10 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({ restaurant, onCl
         </button>
 
         {/* Offer Badge if available */}
-        {restaurant.offers && restaurant.offers.length > 0 && (
+        {realOffers(restaurant.offers).length > 0 && (
           <div className="absolute top-3 left-3 bg-[#FF3B14] text-white text-[11px] font-bold px-2 py-0.5 rounded-md shadow-xs flex items-center gap-1 z-10">
             <Tag className="w-3 h-3" />
-            <span>{restaurant.offers[0].split(' ')[0]} {restaurant.offers[0].split(' ')[1]}</span>
+            <span>{realOffers(restaurant.offers)[0].split(' ')[0]} {realOffers(restaurant.offers)[0].split(' ')[1]}</span>
           </div>
         )}
 
