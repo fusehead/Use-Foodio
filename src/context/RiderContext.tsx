@@ -1062,7 +1062,8 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Chime on the rider's device while a delivery request is waiting. It stops as soon as the order is taken
   // (the request disappears from the list for every other rider too).
   useRepeatingAlert(
-    isRiderLoggedIn && riderStatus === 'online' && !activeDelivery && availableRequests.length > 0,
+    // silent while the rider is still held at the password or document screen (same test as RiderLayout)
+    isRiderLoggedIn && !mustChangePassword && kyc?.status === 'verified' && riderStatus === 'online' && !activeDelivery && availableRequests.length > 0,
     'dispatch',
     'rider',
     5000,

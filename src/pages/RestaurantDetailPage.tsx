@@ -62,7 +62,10 @@ export const RestaurantDetailPage: React.FC = () => {
     };
   }, [id]);
 
-  const isSpecial = (item: MenuItem) => item.available !== false && !!item.originalPrice && item.originalPrice > item.price;
+  // a discount price, or "Offer" in the dish or category name (for offers given by promo code)
+  const isSpecial = (item: MenuItem) =>
+    item.available !== false &&
+    ((!!item.originalPrice && item.originalPrice > item.price) || /\boffer\b/i.test(`${item.name} ${item.category}`));
 
   // Extract menu categories
   const menuCategories = useMemo(() => {

@@ -219,6 +219,16 @@ export const CheckoutPage: React.FC = () => {
     return rid ? getStoredRestaurants().find(x => x.id === rid || x.slug === rid) : undefined;
   })();
   const range = checkDeliveryRange(cartRestaurant, pin);
+  // The drop-down only offers the cities we serve. A value outside them ("All Bangladesh", an old "Dhaka")
+  // made it SHOW the first city while keeping the hidden value, so the order could not be placed.
+  useEffect(() => {
+    const known = [area, cartRestaurant?.area, cartRestaurant?.location]
+      .map(v => districtOf(v || ''))
+      .find(d => LAUNCH_CITIES.some(c => c.district === d));
+    const next = known || LAUNCH_CITIES[0]?.district || '';
+    if (next && next !== area) setArea(next);
+  }, [area, cartRestaurant]);
+
   const outsideLaunchCity = !isLaunchDistrict(area);
   // The admin can pause a city (Admin -> Service Areas). Checked for the customer's city AND the restaurant's city.
   const cityStates = useCityStates();
@@ -368,7 +378,10 @@ export const CheckoutPage: React.FC = () => {
         }
         saveAddressIfWanted(fullAddress);
         redirecting = true;
+        // In the Android app an outside address opens in the phone's browser; the app itself waits on the
+        // result screen, which asks the server until the payment is confirmed.
         window.location.href = started.redirectUrl;
+        if (IS_APP) navigate(`/payment/result?txn=${encodeURIComponent(started.txn)}`);
         return;
       }
 

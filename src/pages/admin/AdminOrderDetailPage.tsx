@@ -1,3 +1,5 @@
+import { doc, updateDoc, deleteField } from 'firebase/firestore';
+import { db } from '../../services/firebase';
 import React, { useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAdmin } from '../../context/AdminContext';
@@ -31,6 +33,29 @@ export const AdminOrderDetailPage: React.FC = () => {
   // the customer's number is private (orders/{id}/private/contact); admin / staff can read it
   const customerPhone = useOrderPhone(order?.id, order?.customer.phone);
 
+  // Send a cancelled order back to the restaurant as a new order. The rider is chosen again afterwards.
+  const reopen = async () => {
+    if (!order || !window.confirm('Send this order to the restaurant again?')) return;
+    try {
+      await updateDoc(doc(db, 'orders', order.id), {
+        status: 'PENDING',
+        restaurantStatus: 'new',
+        deliveryStatus: 'NONE',
+        autoCancelled: false,
+        refundDue: false,
+        cancelReason: deleteField(),
+        cancelledBy: deleteField(),
+        cancelledAt: deleteField(),
+        'timeline.cancelled': deleteField(),
+        'timeline.cancellationReason': deleteField(),
+        rider: deleteField(),
+        riderId: deleteField(),
+        updatedAt: Date.now(),
+      });
+    } catch (e: any) {
+      window.alert('Could not reopen the order: ' + (e?.message || e));
+    }
+  };
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [callModal, setCallModal] = useState<{ open: boolean; target: string; phone: string }>({
@@ -110,6 +135,15 @@ export const AdminOrderDetailPage: React.FC = () => {
                 Cancel Order
               </button>
             )}
+            {order.status === 'CANCELLED' && order.paymentStatus !== 'Refunded' && (
+              <button
+                type="button"
+                onClick={reopen}
+                className="px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Reopen Order
+              </button>
+            )}
           </div>
         </div>
 
@@ -150,10 +184,15 @@ export const AdminOrderDetailPage: React.FC = () => {
             <div className="p-4 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-xs text-rose-400 space-y-1">
               <div className="font-bold flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4" />
-                <span>Order Cancelled at {order.timeline.cancelled || 'System'}</span>
+                <span>
+                  Order Cancelled at{' '}
+                  {order.cancelledAtMs
+                    ? new Date(order.cancelledAtMs).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' })
+                    : order.timeline.cancelled || 'System'}
+                </span>
               </div>
               <p className="text-rose-300">
-                Reason: {order.timeline.cancellationReason || 'Admin operational override'}
+                Reason: {order.cancelReason || order.timeline.cancellationReason || 'Admin operational override'}
               </p>
             </div>
           ) : (

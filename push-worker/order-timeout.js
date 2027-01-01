@@ -27,7 +27,7 @@ const db = getFirestore();
 const DEFAULT_TIMEOUT_MIN = Number(process.env.DEFAULT_TIMEOUT_MIN || 5);
 const MAX_AGE_MS = Number(process.env.MAX_AGE_MIN || 120) * 60_000;
 const promoKey = raw => String(raw || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-const nowTime = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const nowTime = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' });
 
 let timeoutMin = DEFAULT_TIMEOUT_MIN;
 db.collection('adminConfig').doc('platform').onSnapshot(

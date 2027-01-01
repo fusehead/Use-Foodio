@@ -5,6 +5,7 @@ import { AdminLayout } from '../../components/admin/AdminLayout';
 import { AdminStatusBadge } from '../../components/admin/AdminStatusBadge';
 import { ConfirmModal, RejectReasonModal } from '../../components/admin/AdminModals';
 import { CommercialEditor } from '../../components/admin/CommercialEditor';
+import { BulkPhotos } from '../../components/admin/BulkPhotos';
 import { MerchantContactEditor } from '../../components/admin/MerchantContactEditor';
 import { AddMenuItemModal } from '../../components/admin/AddMenuItemModal';
 import { ImportMenuCsvModal } from '../../components/admin/ImportMenuCsvModal';
@@ -491,6 +492,8 @@ export const AdminRestaurantDetailPage: React.FC = () => {
         onConfirm={handleDeleteItemConfirm}
         onCancel={() => setDeleteItemTarget(null)}
       />
+
+      <BulkPhotos restaurantId={restaurant.id} />
 
       <ConfirmModal
         isOpen={clearMenuOpen}

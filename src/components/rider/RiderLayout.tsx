@@ -75,6 +75,16 @@ export const RiderLayout: React.FC<RiderLayoutProps> = ({ children }) => {
       </div>
     );
   }
+  // Documents sent but not checked yet: wait here until the admin presses Verify.
+  if (kyc && kyc.status !== 'rejected' && kyc.status !== 'verified') {
+    return (
+      <div className="min-h-screen bg-neutral-100 flex flex-col items-center justify-center text-center px-8">
+        <h1 className="text-xl font-black text-neutral-900">Documents received</h1>
+        <p className="mt-2 text-sm text-neutral-500">Our team is checking them. This page opens by itself once you are verified.</p>
+        <button type="button" onClick={() => riderLogout()} className="mt-6 text-sm font-bold text-[#FF3B14]">Sign out</button>
+      </div>
+    );
+  }
   if (!kyc || kyc.status === 'rejected') {
     return (
       <>

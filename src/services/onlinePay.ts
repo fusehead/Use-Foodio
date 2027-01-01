@@ -5,12 +5,11 @@
 import { Capacitor } from '@capacitor/core';
 import { auth } from './firebase';
 
-// The Android app has no "same site", so it would call the full address (online payment is hidden in the app for now).
+// The Android app has no "same site", so it would call the full address (the payment page opens in the phone's browser).
 const API_BASE: string = Capacitor.isNativePlatform() ? ((import.meta as any).env?.VITE_API_BASE as string) || 'https://usefoodio.com' : '';
 
-/** True only on the website and only when the server says online payment is switched on. */
+/** True when the server says online payment is switched on (website and app). */
 export async function isOnlinePaymentAvailable(): Promise<boolean> {
-  if (Capacitor.isNativePlatform()) return false;
   try {
     const res = await fetch(`${API_BASE}/api/pay/config`, { cache: 'no-store' });
     if (!res.ok) return false;

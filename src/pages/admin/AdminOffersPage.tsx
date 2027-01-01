@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAdmin } from '../../context/AdminContext';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { ConfirmModal } from '../../components/admin/AdminModals';
+import { PopupBannerAdmin } from '../../components/PopupBanner';
 import { DashGameAdminCard } from '../../components/admin/DashGameAdminCard';
 import { BUILTIN_PROMOS, promoKey } from '../../services/promos';
 import { AdminOffer } from '../../types/admin';
@@ -155,6 +156,8 @@ export const AdminOffersPage: React.FC = () => {
           ))}
           {!shown.length && <p className="text-sm text-neutral-500">Nothing here.</p>}
         </div>
+
+        <PopupBannerAdmin />
 
         <DashGameAdminCard />
       </div>

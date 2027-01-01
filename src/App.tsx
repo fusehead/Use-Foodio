@@ -12,6 +12,7 @@ import { LocationProvider } from './context/LocationContext';
 import { APP_MODE, IS_APP } from './appMode';
 import { AppHomePage } from './pages/AppHomePage';
 import { UpdateGate } from './components/app/UpdateGate';
+import { PopupBanner } from './components/PopupBanner';
 const AppExplorePage = lazyPage(() => import('./pages/AppExplorePage'), 'AppExplorePage');
 const AppOffersPage = lazyPage(() => import('./pages/AppOffersPage'), 'AppOffersPage');
 const AppSearchPage = lazyPage(() => import('./pages/AppSearchPage'), 'AppSearchPage');
@@ -433,6 +434,7 @@ function AppShell() {
       {!hideCustomerChrome && (APP_MODE === 'web' || APP_MODE === 'customer') && (
         <>
           <CartDrawer />
+          <PopupBanner />
           <MobileCartBar />
           <MobileBottomNav />
           <CartConflictModal />

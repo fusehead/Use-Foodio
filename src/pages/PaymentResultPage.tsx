@@ -1,3 +1,4 @@
+import { IS_APP } from '../appMode';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, XCircle, Loader2, Clock } from 'lucide-react';
@@ -28,7 +29,7 @@ export const PaymentResultPage: React.FC = () => {
       if (s) setResult(s);
       const done = s && !['pending', 'settling'].includes(s.status);
       if (done) return;
-      if (Date.now() - started > 120000) { setSlow(true); return; }
+      if (Date.now() - started > (IS_APP ? 600000 : 120000)) { setSlow(true); return; }
       setTimeout(tick, 3000);
     };
     tick();
@@ -96,7 +97,7 @@ export const PaymentResultPage: React.FC = () => {
           <>
             <Loader2 className="w-12 h-12 text-[#FF3B14] mx-auto animate-spin" />
             <h1 className="text-lg font-extrabold text-neutral-900">Confirming your payment…</h1>
-            <p className="text-sm text-neutral-600">Please do not close this page.</p>
+            <p className="text-sm text-neutral-600">{IS_APP ? 'Finish paying in the browser, then come back to this app.' : 'Please do not close this page.'}</p>
           </>
         ) : (
           <>
